@@ -1,0 +1,78 @@
+name: macOS ARM64
+run-name: macOS ARM64 · ${{ inputs.image }} · ${{ inputs.tag || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Образ Apple Silicon
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
+        required: true
+      tag:
+        description: Тег для проверки (оставьте пустым для выбранной ветки)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ inputs.image }} ARM64 · Go ${{ matrix.go-version || 'go.mod' }}
+    runs-on: ${{ inputs.image == 'macos-15' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["", "stable"]
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Подготовить подмодули
+        run: python3 scripts/apply-patches.py
+      - uses: actions/setup-go@v7.0.0
+        with:
+          architecture: arm64
+          go-version: ${{ matrix.go-version }}
+          go-version-file: ${{ matrix.go-version == '' && 'go.mod' || '' }}
+
+      - name: Проверить архитектуру macOS и Go
+        run: |
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+          go version
+          go env GOHOSTARCH GOOS GOARCH CGO_ENABLED
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = arm64
+          test "$(go env GOHOSTARCH)" = arm64
+          test "$(go env GOOS)/$(go env GOARCH)" = darwin/arm64
+          test "$(go env CGO_ENABLED)" = 1
+
+      - name: Проверить все пакеты с детектором гонок
+        run: go test -race -count=1 -ldflags=-linkmode=external -tags no_glfw,ci,migrated_fynedo ./...
+
+      - name: Проверить Cocoa, GLFW и первый кадр OpenGL
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/granio-glfw.test"
+          log="$RUNNER_TEMP/granio-glfw.log"
+          tests=(TestDarwinMenu TestGLDriver_CreateWindow TestWindow_CloseInterception
+                 TestNativeCaptureHiddenFirstFrameAndWorker TestNativeSynchronousMainDispatchReentrant
+                 TestNativeAsynchronousMainDispatchStaysDeferred)
+          pattern=$(IFS='|'; echo "${tests[*]}")
+          go test -race -count=1 -timeout 4m -ldflags=-linkmode=external -tags migrated_fynedo \
+            -v -o "$binary" -run "^($pattern)$" \
+            ./internal/driver/glfw | tee "$log"
+          file "$binary"
+          test "$(lipo -archs "$binary")" = arm64
+          for name in "${tests[@]}"; do
+            grep -q "^--- PASS: $name " "$log"
+          done
