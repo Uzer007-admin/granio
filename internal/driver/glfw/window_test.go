@@ -39,23 +39,24 @@ func init() {
 func TestMain(m *testing.M) {
 	d.init()
 
-	waitForStart := make(chan struct{})
+	master := createWindow("Master")
+	if master.view() == nil {
+		// initFailed has logged the platform error. The loop cannot run.
+		os.Exit(1)
+	}
+	master.SetOnClosed(func() {
+		// we do not close, keeping the driver running
+	})
+
 	go func() {
 		// Wait for GLFW loop to be running (plus a moment in case of scheduling switches).
 		// If we try to create windows before the context is created, this will fail with an exception.
-		<-waitForStart
 		time.Sleep(time.Millisecond * 100)
 
 		initMainMenu()
 		os.Exit(m.Run()) //revive:disable-line:redundant-test-main-exit
 	}()
 
-	master := createWindow("Master")
-	master.SetOnClosed(func() {
-		// we do not close, keeping the driver running
-	})
-
-	close(waitForStart) // Signal that execution can continue.
 	d.Run()
 }
 
@@ -2205,7 +2206,9 @@ func createWindow(title string) *safeWindow {
 		w.create()
 		// disable the GLFW window size callback because it causes a delayed canvas
 		// resize that breaks some tests sometimes
-		w.view().SetSizeCallback(func(_ *glfw.Window, _, _ int) {})
+		if view := w.view(); view != nil {
+			view.SetSizeCallback(func(_ *glfw.Window, _, _ int) {})
+		}
 	})
 	return &safeWindow{window: w}
 }

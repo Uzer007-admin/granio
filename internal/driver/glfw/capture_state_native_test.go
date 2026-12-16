@@ -168,6 +168,16 @@ func TestNativeCaptureHiddenFirstFrameAndWorker(t *testing.T) {
 	// granio.Do wrapper precedes capture, including with migrated_fynedo.
 	img, err = w.glCanvasCaptureForTest()
 	require.NoError(t, err)
+	if isMacOSRuntime() {
+		// Query only after the capture so this is still the first frame.
+		var ctx capabilities.Context
+		runOnMain(func() {
+			w.RunWithContext(func() { ctx, err = capnative.Query(glfw.GetProcAddress) })
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, ctx.Renderer)
+		t.Logf("OpenGL %s, %s, %s", ctx.Version, ctx.Vendor, ctx.Renderer)
+	}
 	require.Equal(t, image.Rect(0, 0, 80, 60), img.Bounds())
 	r, g, b, _ := img.At(40, 30).RGBA()
 	require.Greater(t, r, uint32(0xff00))

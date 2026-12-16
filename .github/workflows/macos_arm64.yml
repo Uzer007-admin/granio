@@ -20,14 +20,9 @@ permissions:
 
 jobs:
   native:
-    name: ${{ inputs.image }} ARM64 · Go ${{ matrix.go-version || 'go.mod' }}
+    name: ${{ inputs.image }} ARM64
     runs-on: ${{ inputs.image == 'macos-15' && 'macos-15' || 'macos-26' }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        go-version: ["", "stable"]
-
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -36,13 +31,15 @@ jobs:
           submodules: recursive
       - name: Подготовить подмодули
         run: python3 scripts/apply-patches.py
-      - uses: actions/setup-go@v7.0.0
+
+      # На обе версии Go достаточно одного исполнителя Apple Silicon.
+      - name: Установить Go из go.mod
+        uses: actions/setup-go@v7.0.0
         with:
           architecture: arm64
-          go-version: ${{ matrix.go-version }}
-          go-version-file: ${{ matrix.go-version == '' && 'go.mod' || '' }}
-
-      - name: Проверить архитектуру macOS и Go
+          go-version-file: go.mod
+      - &architecture
+        name: Проверить архитектуру macOS и Go
         run: |
           git rev-parse HEAD
           sw_vers
@@ -55,10 +52,12 @@ jobs:
           test "$(go env GOOS)/$(go env GOARCH)" = darwin/arm64
           test "$(go env CGO_ENABLED)" = 1
 
-      - name: Проверить все пакеты с детектором гонок
+      - &packages
+        name: Проверить все пакеты с детектором гонок
         run: go test -race -count=1 -ldflags=-linkmode=external -tags no_glfw,ci,migrated_fynedo ./...
 
-      - name: Проверить Cocoa, GLFW и первый кадр OpenGL
+      - &window
+        name: Проверить Cocoa, GLFW и первый кадр OpenGL
         shell: bash
         run: |
           set -euo pipefail
@@ -76,3 +75,12 @@ jobs:
           for name in "${tests[@]}"; do
             grep -q "^--- PASS: $name " "$log"
           done
+
+      - name: Установить последнюю стабильную версию Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          architecture: arm64
+          go-version: stable
+      - *architecture
+      - *packages
+      - *window
