@@ -81,12 +81,13 @@ go run -tags accessibility,migrated_fynedo ./cmd/fyne_gallery -fps 360 -smoke
 ```
 
 Linux: X11/GL/Wayland development packages, Xvfb, D-Bus/at-spi2-core,
-fontconfig/CJK fonts. `scripts/native-xdnd-source.c` собирается с `-lX11`.
+fontconfig/CJK fonts. При `FYNE_TEST_DRAGDROP=1` тест сам собирает
+`scripts/native-xdnd-source.c` с помощью `cc` и `-lX11` во временном каталоге.
 
 ```sh
 xvfb-run -a -s '-screen 0 6400x3600x24' dbus-run-session -- env \
   FYNE_PLATFORM=x11 FYNE_TEST_ATSPI=1 FYNE_TEST_CLIPBOARD=1 \
-  FYNE_TEST_DISPLAY_MATRIX=1 FYNE_TEST_DRAGDROP=1 FYNE_XDND_SOURCE=/path/to/native-xdnd-source \
+  FYNE_TEST_DISPLAY_MATRIX=1 FYNE_TEST_DRAGDROP=1 \
   go test -timeout 5m -p 4 -race -tags=accessibility,migrated_fynedo -count=1 ./... ./extras/apps/...
 ```
 

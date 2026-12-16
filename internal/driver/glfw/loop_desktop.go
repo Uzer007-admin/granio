@@ -33,7 +33,7 @@ func wakeMainLoop() {
 }
 
 func sampleMonitorFrameRate() int {
-	maximum := 60
+	maximum := defaultFrameRate
 	for _, monitor := range glfw.GetMonitors() {
 		if mode := monitor.GetVideoMode(); mode != nil && mode.RefreshRate > maximum {
 			maximum = mode.RefreshRate
@@ -152,7 +152,7 @@ func (d *gLDriver) initGLFW() {
 		return
 	}
 
-	d.displayPlatform.Store(int32(glfw.GetPlatform()))
+	d.displayPlatform.Store(int64(glfw.GetPlatform()))
 	glfw.SetMonitorConfigurationCallback(func() { d.monitorFrameRateDirty.Store(true) })
 	d.monitorFrameRateDirty.Store(true)
 	initCursors()

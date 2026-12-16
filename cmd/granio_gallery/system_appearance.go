@@ -11,6 +11,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	appearanceReportMode = 0o600
+)
+
 func galleryAppearance(settings granio.Settings) granio.SystemAppearance {
 	if provider, ok := settings.(granio.SystemAppearanceProvider); ok {
 		return provider.SystemAppearance()
@@ -59,5 +63,5 @@ func writeGalleryAppearanceReport(path string, beforeLoop granio.SystemAppearanc
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0600)
+	return os.WriteFile(path, data, appearanceReportMode)
 }

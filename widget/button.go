@@ -13,6 +13,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	minButtonHeight = 24
+)
+
 // ButtonAlign represents the horizontal alignment of a button.
 type ButtonAlign int
 
@@ -208,12 +212,15 @@ func (b *Button) MouseOut() {
 	b.refreshInteraction()
 }
 
+// MouseDown начинает визуальный отклик на нажатие мыши.
 func (b *Button) MouseDown(event *desktop.MouseEvent) {
 	if event.Button == desktop.MouseButtonPrimary && !b.Disabled() {
 		b.pressed = true
 		b.refreshInteraction()
 	}
 }
+
+// MouseUp завершает визуальный отклик на нажатие мыши.
 func (b *Button) MouseUp(event *desktop.MouseEvent) {
 	if event.Button == desktop.MouseButtonPrimary {
 		b.pressed = false
@@ -376,7 +383,7 @@ func (r *buttonRenderer) MinSize() (size granio.Size) {
 	size.Height = max(labelSize.Height, iconSize.Height)
 	size = size.Add(r.padding(th))
 	if r.button.Style == ButtonStyleToolbar {
-		size.Height = max(size.Height, 24)
+		size.Height = max(size.Height, minButtonHeight)
 	} else {
 		size = minimumComponentHeight(size, th, granio.ComponentButton)
 	}
@@ -387,7 +394,10 @@ func (r *buttonRenderer) Refresh() {
 	th := r.button.Theme()
 	r.label.inset = r.button.buttonTextInset(th)
 
-	segment := r.label.Segments[0].(*TextSegment)
+	segment, ok := r.label.Segments[0].(*TextSegment)
+	if !ok {
+		return
+	}
 	segment.Text, segment.Style = r.button.Text, r.button.buttonTextStyle()
 	r.updateIconAndText()
 	r.applyTheme()
@@ -576,7 +586,7 @@ func blendColor(under, over color.Color) color.Color {
 	dstR, dstG, dstB, dstA := under.RGBA()
 	srcR, srcG, srcB, srcA := over.RGBA()
 	blend := func(src, dst, alpha uint32) uint16 {
-		return uint16((src + dst - (dst * alpha / 0xFFFF)) & 0xFFFF)
+		return uint16((src + dst - (dst * alpha / 0xffff)) & 0xffff)
 	}
 	// We create an RGBA64 here because the color components are already alpha-premultiplied 16-bit values (they're just stored in uint32s).
 	return color.RGBA64{

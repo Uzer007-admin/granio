@@ -37,6 +37,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/driver/mobile/event/touch"
 )
 
+const (
+	displayRefreshHz = 60
+)
+
 func init() {
 	theApp.registerGLViewportFilter()
 }
@@ -53,7 +57,7 @@ func Main(f func(App)) {
 	runtime.LockOSThread()
 
 	workAvailable := theApp.worker.WorkAvailable()
-	heartbeat := time.NewTicker(time.Second / 60)
+	heartbeat := time.NewTicker(time.Second / displayRefreshHz)
 
 	C.createWindow()
 
@@ -71,7 +75,7 @@ func Main(f func(App)) {
 	}()
 
 	// TODO: can we get the actual vsync signal?
-	ticker := time.NewTicker(time.Second / 60)
+	ticker := time.NewTicker(time.Second / displayRefreshHz)
 	defer ticker.Stop()
 	var tc <-chan time.Time
 

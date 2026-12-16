@@ -10,9 +10,11 @@ import (
 
 const softwareRendererAvailable = true
 
+type windowOutput struct{ presentation windowPresentation }
+
 func (w *window) softwareRendering() bool { return w.software }
 
-func (w *window) softwareFrameSize() (int, int) { return w.framebuffer.X, w.framebuffer.Y }
+func (w *window) softwareFrameSize() (width, height int) { return w.framebuffer.X, w.framebuffer.Y }
 
 func (w *window) softwareCaptureUnavailable() bool {
 	if !w.software {

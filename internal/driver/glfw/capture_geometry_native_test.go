@@ -18,13 +18,13 @@ func TestNativeCaptureAfterZeroSizeNotification(t *testing.T) {
 	w.SetPadded(false)
 	w.SetContent(canvas.NewRectangle(color.NRGBA{G: 255, A: 255}))
 	w.Resize(granio.NewSize(80, 60))
-	runOnMain(func() { w.window.Show() })
+	runOnMain(func() { w.Show() })
 	ensureCanvasSize(t, w, granio.NewSize(80, 60))
 	var capture image.Image
 	var size granio.Size
 	runOnMain(func() {
 		// Win32 sends this exact callback from WM_SIZE/SIZE_MINIMIZED.
-		w.window.resized(w.viewport, 0, 0)
+		w.resized(w.viewport, 0, 0)
 		size = w.window.Canvas().Size()
 		capture = w.window.Canvas().Capture()
 	})

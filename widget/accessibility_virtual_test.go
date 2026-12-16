@@ -35,6 +35,7 @@ func TestAccessibilityVirtualCollectionsDoNotRealizeOnRead(t *testing.T) {
 	require.Equal(t, "99999:2", cell.Label)
 	require.Nil(t, table.cells)
 }
+
 func TestAccessibilityVirtualClosedTree(t *testing.T) {
 	test.NewApp()
 	tree := NewTree(func(id string) []string {

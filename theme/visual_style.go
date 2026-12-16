@@ -9,6 +9,19 @@ import (
 	intTheme "github.com/Uzer007-admin/granio/v3/internal/theme"
 )
 
+const (
+	titleTextSize            = 16
+	pressDurationMillis      = 80
+	surfaceDurationMillis    = 180
+	navigationDurationMillis = 220
+	controlHeight            = 40
+	compactHeight            = 32
+	popupBlurRadius          = 16
+	materialNoise            = 0.025
+	materialOpacity          = 0.82
+)
+
+// ModernTokenVersion обозначает версию набора параметров современной темы.
 const ModernTokenVersion uint16 = 1
 
 func validVisualSize(v float32) bool {
@@ -21,16 +34,16 @@ func Typography(th granio.Theme, role granio.TextRole, explicit granio.TextStyle
 	if th == nil {
 		th = Current()
 	}
-	name, fallback := SizeNameText, float32(14)
+	name, fallback := SizeNameText, float32(bodyTextSize)
 	switch role {
 	case granio.TextRoleCaption:
-		name, fallback = SizeNameCaptionText, 12
+		name, fallback = SizeNameCaptionText, captionTextSize
 	case granio.TextRoleEmphasis:
-		fallback = 16
+		fallback = titleTextSize
 	case granio.TextRoleSubtitle:
-		name, fallback = SizeNameSubHeadingText, 20
+		name, fallback = SizeNameSubHeadingText, subheadingTextSize
 	case granio.TextRoleTitle:
-		name, fallback = SizeNameHeadingText, 28
+		name, fallback = SizeNameHeadingText, headingTextSize
 	}
 	result := granio.TypographyStyle{Size: th.Size(name), LineSpacing: th.Size(SizeNameLineSpacing)}
 	if provider, ok := th.(granio.TypographyTheme); ok {
@@ -70,6 +83,7 @@ func Typography(th granio.Theme, role granio.TextRole, explicit granio.TextStyle
 	return result
 }
 
+// Motion возвращает настройки перехода для указанной роли.
 func Motion(th granio.Theme, role granio.MotionRole) granio.MotionSpec {
 	result := granio.MotionSpec{Duration: 100 * time.Millisecond, Curve: granio.AnimationEaseOut}
 	if provider, ok := intTheme.Optional[granio.MotionTheme](th); ok {
@@ -101,42 +115,44 @@ func Corners(th granio.Theme, kind granio.ComponentKind, variant granio.ThemeVar
 	return nil
 }
 
-func (t *modernTheme) TokenVersion() uint16 { return ModernTokenVersion }
+func (*modernTheme) TokenVersion() uint16 { return ModernTokenVersion }
 func (t *modernTheme) Typography(role granio.TextRole) granio.TypographyStyle {
-	size, style := float32(14), granio.TextStyle{}
+	size, style := float32(bodyTextSize), granio.TextStyle{}
 	switch role {
 	case granio.TextRoleCaption:
-		size = 12
+		size = captionTextSize
 	case granio.TextRoleEmphasis:
-		size, style.Bold = 16, true
+		size, style.Bold = titleTextSize, true
 	case granio.TextRoleSubtitle:
-		size, style.Bold = 20, true
+		size, style.Bold = subheadingTextSize, true
 	case granio.TextRoleTitle:
-		size, style.Bold = 28, true
+		size, style.Bold = headingTextSize, true
 	case granio.TextRoleCode:
 		style.Monospace = true
 	}
 	return granio.TypographyStyle{Size: size * t.textScale, LineSpacing: 4 * t.textScale, Style: style, Font: t.Font(style)}
 }
+
 func (t *modernTheme) Motion(role granio.MotionRole) granio.MotionSpec {
 	duration := 100 * time.Millisecond
 	switch role {
 	case granio.MotionPressed:
-		duration = 80 * time.Millisecond
+		duration = pressDurationMillis * time.Millisecond
 	case granio.MotionSurface:
-		duration = 180 * time.Millisecond
+		duration = surfaceDurationMillis * time.Millisecond
 	case granio.MotionNavigation:
-		duration = 220 * time.Millisecond
+		duration = navigationDurationMillis * time.Millisecond
 	}
 	return granio.MotionSpec{Duration: duration, Curve: granio.AnimationEaseOut, Disabled: t.options.DisableMotion || t.highContrast}
 }
+
 func (t *modernTheme) ComponentStyle(kind granio.ComponentKind, state granio.VisualState, variant granio.ThemeVariant) granio.ComponentStyle {
 	if state&granio.VisualDisabled != 0 {
 		state &^= granio.VisualHovered | granio.VisualPressed | granio.VisualFocused
 	}
-	s := granio.ComponentStyle{Background: t.Color(ColorNameBackground, variant), Foreground: t.Color(ColorNameForeground, variant), Border: t.Color(ColorNameInputBorder, variant), Focus: t.Color(ColorNameFocus, variant), Radius: 4, BorderWidth: 1, FocusWidth: 2, MinimumHeight: 40}
+	s := granio.ComponentStyle{Background: t.Color(ColorNameBackground, variant), Foreground: t.Color(ColorNameForeground, variant), Border: t.Color(ColorNameInputBorder, variant), Focus: t.Color(ColorNameFocus, variant), Radius: 4, BorderWidth: 1, FocusWidth: 2, MinimumHeight: controlHeight}
 	if t.options.Density == DensityCompact {
-		s.MinimumHeight = 32
+		s.MinimumHeight = compactHeight
 	}
 	switch kind {
 	case granio.ComponentButton:
@@ -146,7 +162,7 @@ func (t *modernTheme) ComponentStyle(kind granio.ComponentKind, state granio.Vis
 		s.Background = t.Color(ColorNameInputBackground, variant)
 	case granio.ComponentCard, granio.ComponentPopup:
 		s.Background = t.Color(ColorNameMenuBackground, variant)
-		s.Radius = 8
+		s.Radius = modernSpacing
 	case granio.ComponentSelection:
 		s.Background = t.Color(ColorNameSelection, variant)
 	}
@@ -180,10 +196,11 @@ func (t *modernTheme) ComponentStyle(kind granio.ComponentKind, state granio.Vis
 func overlayVisualColor(base, overlay color.Color) color.Color {
 	br, bg, bb, _ := base.RGBA()
 	r, g, b, a := overlay.RGBA()
-	return color.RGBA64{R: uint16(r + br*(65535-a)/65535), G: uint16(g + bg*(65535-a)/65535), B: uint16(b + bb*(65535-a)/65535), A: 65535}
+	return color.RGBA64{R: uint16((r + br*(0xffff-a)/0xffff) & 0xffff), G: uint16((g + bg*(0xffff-a)/0xffff) & 0xffff), B: uint16((b + bb*(0xffff-a)/0xffff) & 0xffff), A: 0xffff}
 }
+
 func (t *modernTheme) MaterialStyle(role granio.SurfaceRole, variant granio.ThemeVariant) granio.MaterialStyle {
-	r := granio.MaterialStyle{BlurRadius: 16, Noise: 0.025, TintOpacity: 0.82, CornerRadius: 8, Tint: t.Color(ColorNameMenuBackground, variant), Fallback: t.Color(ColorNameMenuBackground, variant), Opaque: t.highContrast || t.transparencyDisabled}
+	r := granio.MaterialStyle{BlurRadius: popupBlurRadius, Noise: materialNoise, TintOpacity: materialOpacity, CornerRadius: modernSpacing, Tint: t.Color(ColorNameMenuBackground, variant), Fallback: t.Color(ColorNameMenuBackground, variant), Opaque: t.highContrast || t.transparencyDisabled}
 	if role == granio.SurfaceWindow {
 		r.CornerRadius = 0
 		r.Fallback = t.Color(ColorNameBackground, variant)

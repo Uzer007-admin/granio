@@ -10,68 +10,69 @@ import (
 	"github.com/Uzer007-admin/dbus/v5/introspect"
 )
 
-var (
-	// Introspection for org.kde.StatusNotifierItem
-	IntrospectDataStatusNotifierItem = introspect.Interface{
-		Name: "org.kde.StatusNotifierItem",
-		Methods: []introspect.Method{{Name: "ContextMenu", Args: []introspect.Arg{
+// Introspection for org.kde.StatusNotifierItem
+var IntrospectDataStatusNotifierItem = introspect.Interface{
+	Name: "org.kde.StatusNotifierItem",
+	Methods: []introspect.Method{
+		{Name: "ContextMenu", Args: []introspect.Arg{
 			{Name: "x", Type: "i", Direction: "in"},
 			{Name: "y", Type: "i", Direction: "in"},
 		}},
-			{Name: "Activate", Args: []introspect.Arg{
-				{Name: "x", Type: "i", Direction: "in"},
-				{Name: "y", Type: "i", Direction: "in"},
-			}},
-			{Name: "SecondaryActivate", Args: []introspect.Arg{
-				{Name: "x", Type: "i", Direction: "in"},
-				{Name: "y", Type: "i", Direction: "in"},
-			}},
-			{Name: "Scroll", Args: []introspect.Arg{
-				{Name: "delta", Type: "i", Direction: "in"},
-				{Name: "orientation", Type: "s", Direction: "in"},
-			}},
-		},
-		Signals: []introspect.Signal{{Name: "NewTitle"},
-			{Name: "NewIcon"},
-			{Name: "NewAttentionIcon"},
-			{Name: "NewOverlayIcon"},
-			{Name: "NewToolTip"},
-			{Name: "NewStatus", Args: []introspect.Arg{
-				{Name: "status", Type: "s", Direction: ""},
-			}},
-			{Name: "NewIconThemePath", Args: []introspect.Arg{
-				{Name: "icon_theme_path", Type: "s", Direction: "out"},
-			}},
-			{Name: "NewMenu"},
-		},
-		Properties: []introspect.Property{{Name: "Category", Type: "s", Access: "read"},
-			{Name: "Id", Type: "s", Access: "read"},
-			{Name: "Title", Type: "s", Access: "read"},
-			{Name: "Status", Type: "s", Access: "read"},
-			{Name: "WindowId", Type: "i", Access: "read"},
-			{Name: "IconThemePath", Type: "s", Access: "read"},
-			{Name: "Menu", Type: "o", Access: "read"},
-			{Name: "ItemIsMenu", Type: "b", Access: "read"},
-			{Name: "IconName", Type: "s", Access: "read"},
-			{Name: "IconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
-				{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
-			}},
-			{Name: "OverlayIconName", Type: "s", Access: "read"},
-			{Name: "OverlayIconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
-				{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
-			}},
-			{Name: "AttentionIconName", Type: "s", Access: "read"},
-			{Name: "AttentionIconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
-				{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
-			}},
-			{Name: "AttentionMovieName", Type: "s", Access: "read"},
-			{Name: "ToolTip", Type: "(sa(iiay)ss)", Access: "read", Annotations: []introspect.Annotation{
-				{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusToolTipStruct"},
-			}},
-		},
-		Annotations: []introspect.Annotation{},
-	}
-)
+		{Name: "Activate", Args: []introspect.Arg{
+			{Name: "x", Type: "i", Direction: "in"},
+			{Name: "y", Type: "i", Direction: "in"},
+		}},
+		{Name: "SecondaryActivate", Args: []introspect.Arg{
+			{Name: "x", Type: "i", Direction: "in"},
+			{Name: "y", Type: "i", Direction: "in"},
+		}},
+		{Name: "Scroll", Args: []introspect.Arg{
+			{Name: "delta", Type: "i", Direction: "in"},
+			{Name: "orientation", Type: "s", Direction: "in"},
+		}},
+	},
+	Signals: []introspect.Signal{
+		{Name: "NewTitle"},
+		{Name: "NewIcon"},
+		{Name: "NewAttentionIcon"},
+		{Name: "NewOverlayIcon"},
+		{Name: "NewToolTip"},
+		{Name: "NewStatus", Args: []introspect.Arg{
+			{Name: "status", Type: "s", Direction: ""},
+		}},
+		{Name: "NewIconThemePath", Args: []introspect.Arg{
+			{Name: "icon_theme_path", Type: "s", Direction: "out"},
+		}},
+		{Name: "NewMenu"},
+	},
+	Properties: []introspect.Property{
+		{Name: "Category", Type: "s", Access: "read"},
+		{Name: "Id", Type: "s", Access: "read"},
+		{Name: "Title", Type: "s", Access: "read"},
+		{Name: "Status", Type: "s", Access: "read"},
+		{Name: "WindowId", Type: "i", Access: "read"},
+		{Name: "IconThemePath", Type: "s", Access: "read"},
+		{Name: "Menu", Type: "o", Access: "read"},
+		{Name: "ItemIsMenu", Type: "b", Access: "read"},
+		{Name: "IconName", Type: "s", Access: "read"},
+		{Name: "IconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
+			{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
+		}},
+		{Name: "OverlayIconName", Type: "s", Access: "read"},
+		{Name: "OverlayIconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
+			{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
+		}},
+		{Name: "AttentionIconName", Type: "s", Access: "read"},
+		{Name: "AttentionIconPixmap", Type: "a(iiay)", Access: "read", Annotations: []introspect.Annotation{
+			{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusImageVector"},
+		}},
+		{Name: "AttentionMovieName", Type: "s", Access: "read"},
+		{Name: "ToolTip", Type: "(sa(iiay)ss)", Access: "read", Annotations: []introspect.Annotation{
+			{Name: "org.qtproject.QtDBus.QtTypeName", Value: "KDbusToolTipStruct"},
+		}},
+	},
+	Annotations: []introspect.Annotation{},
+}
 
 // Signal is a common interface for all signals.
 type Signal interface {
@@ -357,7 +358,8 @@ func (o *StatusNotifierItem) GetIconPixmap(ctx context.Context) (iconPixmap []st
 	V0 int32
 	V1 int32
 	V2 []byte
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, InterfaceStatusNotifierItem, "IconPixmap").Store(&iconPixmap)
 	return
 }
@@ -377,7 +379,8 @@ func (o *StatusNotifierItem) GetOverlayIconPixmap(ctx context.Context) (overlayI
 	V0 int32
 	V1 int32
 	V2 []byte
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, InterfaceStatusNotifierItem, "OverlayIconPixmap").Store(&overlayIconPixmap)
 	return
 }
@@ -397,7 +400,8 @@ func (o *StatusNotifierItem) GetAttentionIconPixmap(ctx context.Context) (attent
 	V0 int32
 	V1 int32
 	V2 []byte
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, InterfaceStatusNotifierItem, "AttentionIconPixmap").Store(&attentionIconPixmap)
 	return
 }
@@ -422,7 +426,8 @@ func (o *StatusNotifierItem) GetToolTip(ctx context.Context) (toolTip struct {
 	}
 	V2 string
 	V3 string
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, InterfaceStatusNotifierItem, "ToolTip").Store(&toolTip)
 	return
 }
@@ -458,8 +463,7 @@ func (s *StatusNotifierItem_NewTitleSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewTitleSignalBody is body container.
-type StatusNotifierItem_NewTitleSignalBody struct {
-}
+type StatusNotifierItem_NewTitleSignalBody struct{}
 
 // StatusNotifierItem_NewIconSignal represents org.kde.StatusNotifierItem.NewIcon signal.
 type StatusNotifierItem_NewIconSignal struct {
@@ -492,8 +496,7 @@ func (s *StatusNotifierItem_NewIconSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewIconSignalBody is body container.
-type StatusNotifierItem_NewIconSignalBody struct {
-}
+type StatusNotifierItem_NewIconSignalBody struct{}
 
 // StatusNotifierItem_NewAttentionIconSignal represents org.kde.StatusNotifierItem.NewAttentionIcon signal.
 type StatusNotifierItem_NewAttentionIconSignal struct {
@@ -526,8 +529,7 @@ func (s *StatusNotifierItem_NewAttentionIconSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewAttentionIconSignalBody is body container.
-type StatusNotifierItem_NewAttentionIconSignalBody struct {
-}
+type StatusNotifierItem_NewAttentionIconSignalBody struct{}
 
 // StatusNotifierItem_NewOverlayIconSignal represents org.kde.StatusNotifierItem.NewOverlayIcon signal.
 type StatusNotifierItem_NewOverlayIconSignal struct {
@@ -560,8 +562,7 @@ func (s *StatusNotifierItem_NewOverlayIconSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewOverlayIconSignalBody is body container.
-type StatusNotifierItem_NewOverlayIconSignalBody struct {
-}
+type StatusNotifierItem_NewOverlayIconSignalBody struct{}
 
 // StatusNotifierItem_NewToolTipSignal represents org.kde.StatusNotifierItem.NewToolTip signal.
 type StatusNotifierItem_NewToolTipSignal struct {
@@ -594,8 +595,7 @@ func (s *StatusNotifierItem_NewToolTipSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewToolTipSignalBody is body container.
-type StatusNotifierItem_NewToolTipSignalBody struct {
-}
+type StatusNotifierItem_NewToolTipSignalBody struct{}
 
 // StatusNotifierItem_NewStatusSignal represents org.kde.StatusNotifierItem.NewStatus signal.
 type StatusNotifierItem_NewStatusSignal struct {
@@ -698,5 +698,4 @@ func (s *StatusNotifierItem_NewMenuSignal) values() []interface{} {
 }
 
 // StatusNotifierItem_NewMenuSignalBody is body container.
-type StatusNotifierItem_NewMenuSignalBody struct {
-}
+type StatusNotifierItem_NewMenuSignalBody struct{}

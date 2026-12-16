@@ -7,6 +7,11 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	minFlowWidth   = 260
+	flowLabelShare = 0.42
+)
+
 // workspaceFlow lays out scroll content at the viewport width. At a fixed
 // width only new items need measurement, even when the viewport gets shorter.
 type workspaceFlow struct {
@@ -63,7 +68,7 @@ type workspaceFlowRenderer struct{ flow *workspaceFlow }
 func (r workspaceFlowRenderer) Layout(s granio.Size)           { r.flow.MinSizeForWidth(s.Width) }
 func (r workspaceFlowRenderer) MinSize() granio.Size           { return r.flow.MinSize() }
 func (r workspaceFlowRenderer) Objects() []granio.CanvasObject { return r.flow.objects }
-func (r workspaceFlowRenderer) Destroy()                       {}
+func (workspaceFlowRenderer) Destroy()                         {}
 func (r workspaceFlowRenderer) Refresh() {
 	r.flow.width = -1
 	r.Layout(r.flow.Size())
@@ -109,7 +114,7 @@ type workspaceBlockRenderer struct{ block *workspaceBlock }
 func (r workspaceBlockRenderer) Layout(s granio.Size)           { r.block.measure(s.Width) }
 func (r workspaceBlockRenderer) MinSize() granio.Size           { return granio.NewSize(0, r.block.height) }
 func (r workspaceBlockRenderer) Objects() []granio.CanvasObject { return r.block.objects }
-func (r workspaceBlockRenderer) Destroy()                       {}
+func (workspaceBlockRenderer) Destroy()                         {}
 func (r workspaceBlockRenderer) Refresh() {
 	r.block.width = -1
 	r.Layout(r.block.Size())
@@ -125,7 +130,7 @@ func workspaceDocumentRow(label, value string) *workspaceBlock {
 		available := max(0, width-2*pad)
 		// A narrow document has more useful line lengths when labels sit above
 		// their values. At full width keep the label and value columns aligned.
-		if width < 260 {
+		if width < minFlowWidth {
 			leftHeight := workspaceMeasureHeight(left, available)
 			rightHeight := workspaceMeasureHeight(right, available)
 			height := pad + leftHeight + 2 + rightHeight + pad
@@ -134,7 +139,7 @@ func workspaceDocumentRow(label, value string) *workspaceBlock {
 			workspacePlace(rule, 0, height-1, width, 1)
 			return height
 		}
-		leftWidth := (available - gap) * 0.42
+		leftWidth := (available - gap) * flowLabelShare
 		rightWidth := available - leftWidth - gap
 		leftHeight := workspaceMeasureHeight(left, leftWidth)
 		rightHeight := workspaceMeasureHeight(right, rightWidth)

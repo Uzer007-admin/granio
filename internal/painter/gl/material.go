@@ -17,7 +17,7 @@ func (p *painter) drawMaterial(m *canvas.Material, pos granio.Position, frame gr
 	if m.EffectsAllowed() {
 		if m.CanPaintTint() {
 			p.drawRectangle(m.TintRectangle(), pos, frame)
-			if m.Tint.A == 255 {
+			if m.Tint.A == 0xff {
 				m.SetEffect(canvas.MaterialOpaque)
 			} else {
 				m.SetEffect(canvas.MaterialTint)
@@ -36,7 +36,7 @@ func (p *painter) drawMaterial(m *canvas.Material, pos granio.Position, frame gr
 	p.drawRectangle(fallback, pos, frame)
 	_, _, _, alpha := fallback.FillColor.RGBA()
 	mode := canvas.MaterialOpaque
-	if alpha < 65535 {
+	if alpha < 0xffff {
 		mode = canvas.MaterialTint
 	}
 	m.SetEffect(mode)
@@ -49,6 +49,7 @@ func (p *painter) ReleaseMaterials() {
 		p.materials = nil
 	}
 }
+
 func (p *painter) MaterialStatistics() map[string]uint64 {
 	if p.materials == nil {
 		return map[string]uint64{}

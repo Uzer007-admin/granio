@@ -27,7 +27,7 @@ func TestPainterTablesSurviveFailedGlobalReload(t *testing.T) {
 	ensureCanvasSize(t, b, granio.NewSize(96, 64))
 	repaintWindow(a)
 	repaintWindow(b)
-	runOnMain(func() { a.window.Show(); b.window.Show() })
+	runOnMain(func() { a.Show(); b.Show() })
 	// Unlike createWindow's layout-only fixture, this test needs native resize
 	// callbacks and mapped GLX drawables before checking actual pixel contents.
 	greenBefore, redBefore := a.Canvas().Capture(), b.Canvas().Capture()

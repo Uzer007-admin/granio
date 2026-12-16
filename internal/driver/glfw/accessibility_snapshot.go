@@ -47,6 +47,7 @@ func nodeKey(node accessibleNode) accessibleKey {
 	}
 	return accessibleKey{object: node.object}
 }
+
 func accessibilityUI(fn func()) {
 	if async.IsMainGoroutine() {
 		fn()

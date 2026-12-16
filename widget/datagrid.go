@@ -70,9 +70,13 @@ type DataGrid struct {
 	activeEditor            *dataGridEntry
 }
 
+// ErrDataGridCell сообщает, что ячейка отсутствует в текущем представлении.
 var ErrDataGridCell = errors.New("ячейка отсутствует в текущем представлении")
+
+// ErrDataGridReadOnly сообщает о недоступности редактирования.
 var ErrDataGridReadOnly = errors.New("редактирование ячейки недоступно")
 
+// NewDataGrid проверяет описание столбцов и строит представление источника данных.
 func NewDataGrid(columns []DataGridColumn, source DataGridSource) (*DataGrid, error) {
 	if source == nil || len(columns) == 0 {
 		return nil, errors.New("нужны источник данных и колонки")
@@ -93,7 +97,10 @@ func NewDataGrid(columns []DataGridColumn, source DataGridSource) (*DataGrid, er
 	g.Table.ShowHeaderRow = true
 	g.Table.CreateHeader = func() granio.CanvasObject { b := NewButton("", nil); b.Importance = LowImportance; return b }
 	g.Table.UpdateHeader = func(id TableCellID, object granio.CanvasObject) {
-		b := object.(*Button)
+		b, ok := object.(*Button)
+		if !ok {
+			return
+		}
 		if id.Col < 0 || id.Col >= len(g.columns) {
 			b.SetText("")
 			b.OnTapped = nil
@@ -157,6 +164,7 @@ func NewDataGrid(columns []DataGridColumn, source DataGridSource) (*DataGrid, er
 	return g, nil
 }
 
+// CreateRenderer создаёт отрисовщик таблицы.
 func (g *DataGrid) CreateRenderer() granio.WidgetRenderer { return NewSimpleRenderer(g.Table) }
 
 func (g *DataGrid) cellAt(id TableCellID) (DataGridCell, bool) {
@@ -174,6 +182,8 @@ func (g *DataGrid) ViewRow(index int) (rowID, group string, header bool) {
 	row := g.rows[index]
 	return row.id, row.group, row.header
 }
+
+// ViewRowCount возвращает число строк текущего представления с учётом групп.
 func (g *DataGrid) ViewRowCount() int { return len(g.rows) }
 
 // Reload строит проекцию до изменения представления: ошибка источника сохраняет прежний вид.
@@ -234,11 +244,16 @@ func (g *DataGrid) Reload() error {
 			}
 		}
 	}
+	g.applyRows(rows, seen, len(items))
+	return nil
+}
+
+func (g *DataGrid) applyRows(rows []dataGridRow, seen map[string]bool, visible int) {
 	if g.edit != nil && g.activeEditor != nil {
 		_, g.edit.start, g.edit.end = g.activeEditor.AccessibilityTextSelection()
 	}
 	g.rows, g.sourceIDs = rows, seen
-	g.rowIndex = make(map[string]int, len(items))
+	g.rowIndex = make(map[string]int, visible)
 	for index, row := range rows {
 		if !row.header {
 			g.rowIndex[row.id] = index
@@ -272,9 +287,9 @@ func (g *DataGrid) Reload() error {
 			g.focus(g.Table)
 		}
 	}
-	return nil
 }
 
+// SetFilter отбирает строки по идентификаторам. Значение nil снимает фильтр.
 func (g *DataGrid) SetFilter(filter func(rowID string) bool) error {
 	previous := g.filter
 	g.filter = filter
@@ -284,6 +299,8 @@ func (g *DataGrid) SetFilter(filter func(rowID string) bool) error {
 	}
 	return nil
 }
+
+// SetSort задаёт столбец и направление сортировки.
 func (g *DataGrid) SetSort(columnID string, descending bool) error {
 	if _, ok := g.columnIndex[columnID]; columnID != "" && !ok {
 		return ErrDataGridCell
@@ -296,6 +313,8 @@ func (g *DataGrid) SetSort(columnID string, descending bool) error {
 	}
 	return nil
 }
+
+// SetGroupColumn группирует строки по значениям указанного столбца.
 func (g *DataGrid) SetGroupColumn(columnID string) error {
 	if _, ok := g.columnIndex[columnID]; columnID != "" && !ok {
 		return ErrDataGridCell
@@ -323,6 +342,8 @@ func (g *DataGrid) SelectedCells() []DataGridCell {
 	})
 	return cells
 }
+
+// SetSelection задаёт набор выделенных ячеек по устойчивым идентификаторам.
 func (g *DataGrid) SetSelection(cells []DataGridCell) {
 	next := make(map[DataGridCell]bool, len(cells))
 	for _, cell := range cells {
@@ -333,6 +354,7 @@ func (g *DataGrid) SetSelection(cells []DataGridCell) {
 	g.selection = next
 	g.restoreSelection()
 }
+
 func (g *DataGrid) restoreSelection() {
 	selected := make([]TableCellID, 0, len(g.selection))
 	for cell := range g.selection {
@@ -346,6 +368,7 @@ func (g *DataGrid) restoreSelection() {
 	g.Table.SetSelection(selected)
 }
 
+// BeginEdit открывает редактор для доступной ячейки.
 func (g *DataGrid) BeginEdit(cell DataGridCell) error {
 	column, ok := g.columnIndex[cell.ColumnID]
 	if !ok {
@@ -369,12 +392,16 @@ func (g *DataGrid) BeginEdit(cell DataGridCell) error {
 	}
 	return nil
 }
+
+// EditingCell возвращает редактируемую ячейку, черновик и признак активного редактора.
 func (g *DataGrid) EditingCell() (DataGridCell, string, bool) {
 	if g.edit == nil {
 		return DataGridCell{}, "", false
 	}
 	return g.edit.cell, g.edit.draft, true
 }
+
+// CommitEdit проверяет новое значение и передаёт его источнику данных.
 func (g *DataGrid) CommitEdit(value string) error {
 	if g.edit == nil {
 		return ErrDataGridCell
@@ -417,6 +444,8 @@ func (g *DataGrid) CommitEdit(value string) error {
 	}
 	return nil
 }
+
+// CancelEdit закрывает редактор без сохранения изменений.
 func (g *DataGrid) CancelEdit() {
 	if g.edit == nil {
 		return
@@ -426,6 +455,7 @@ func (g *DataGrid) CancelEdit() {
 	g.Table.Refresh()
 	g.focus(g.Table)
 }
+
 func (g *DataGrid) focus(object granio.Focusable) {
 	if app := granio.CurrentApp(); app != nil {
 		if c := app.Driver().CanvasForObject(g); c != nil {
@@ -460,9 +490,11 @@ func newDataGridCell(g *DataGrid) *dataGridCell {
 	}
 	return c
 }
+
 func (c *dataGridCell) CreateRenderer() granio.WidgetRenderer {
-	return NewSimpleRenderer(granio.NewContainerWithLayout(layout.NewStackLayout(), c.label, c.editor))
+	return NewSimpleRenderer(&granio.Container{Layout: layout.NewStackLayout(), Objects: []granio.CanvasObject{c.label, c.editor}})
 }
+
 func (c *dataGridCell) MinSize() granio.Size            { return c.label.MinSize().Max(c.editor.MinSize()) }
 func (c *dataGridCell) DoubleTapped(*granio.PointEvent) { _ = c.grid.BeginEdit(c.id) }
 func (c *dataGridCell) releaseTableCell() {
@@ -480,8 +512,12 @@ func (c *dataGridCell) releaseTableCell() {
 		}
 	}
 }
+
 func (g *DataGrid) updateCell(id TableCellID, object granio.CanvasObject) {
-	c := object.(*dataGridCell)
+	c, ok := object.(*dataGridCell)
+	if !ok {
+		return
+	}
 	row := g.rows[id.Row]
 	column := g.columns[id.Col]
 	next := DataGridCell{row.id, column.ID}

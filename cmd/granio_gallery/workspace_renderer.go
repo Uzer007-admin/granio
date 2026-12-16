@@ -12,6 +12,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/driver"
 )
 
+const (
+	openGLLabel = "OpenGL"
+)
+
 const workspaceRendererPreference = "workspace-renderer"
 
 func configureGalleryRenderer(a granio.App, flag string, workspace bool) error {
@@ -66,7 +70,7 @@ func workspaceRendererName(mode driver.RenderMode) string {
 		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
 			return "OpenGL ES"
 		}
-		return "OpenGL"
+		return openGLLabel
 	case driver.RenderSoftware:
 		return "CPU"
 	default:
@@ -86,7 +90,7 @@ func (v *workspaceView) rendererMenu() {
 	}
 	items := []*granio.MenuItem{
 		granio.NewMenuItem("Автоматически", func() { selectMode("auto", "Автоматический режим") }),
-		granio.NewMenuItem("OpenGL", func() { selectMode("opengl", "OpenGL") }),
+		granio.NewMenuItem(openGLLabel, func() { selectMode("opengl", openGLLabel) }),
 	}
 	switch runtime.GOOS {
 	case "windows", "linux", "android":

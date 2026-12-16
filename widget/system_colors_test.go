@@ -15,14 +15,18 @@ import (
 func TestSystemPalettePreservesSelectionAndButtonText(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	p := granio.SystemColors{Window: color.NRGBA{R: 255, G: 255, B: 255, A: 255}, WindowText: color.NRGBA{A: 255},
+	p := granio.SystemColors{
+		Window: color.NRGBA{R: 255, G: 255, B: 255, A: 255}, WindowText: color.NRGBA{A: 255},
 		ButtonFace: color.NRGBA{A: 255}, ButtonText: color.NRGBA{R: 255, G: 255, B: 255, A: 255},
 		Highlight: color.NRGBA{R: 30, G: 70, B: 90, A: 255}, HighlightText: color.NRGBA{G: 255, A: 255},
-		GrayText: color.NRGBA{R: 100, G: 100, B: 100, A: 255}, Hotlight: color.NRGBA{B: 190, A: 255}}
+		GrayText: color.NRGBA{R: 100, G: 100, B: 100, A: 255}, Hotlight: color.NRGBA{B: 190, A: 255},
+	}
 	modern, err := theme.NewModern(theme.ModernOptions{}) // accessibility overrides do not need FollowSystem
 	require.NoError(t, err)
-	adapted := modern.(granio.SystemAppearanceTheme).WithSystemAppearance(granio.SystemAppearance{Available: true,
-		HighContrast: granio.SystemPreference[bool]{Value: true, Available: true}, Colors: granio.SystemPreference[granio.SystemColors]{Value: p, Available: true}})
+	adapted := modern.(granio.SystemAppearanceTheme).WithSystemAppearance(granio.SystemAppearance{
+		Available:    true,
+		HighContrast: granio.SystemPreference[bool]{Value: true, Available: true}, Colors: granio.SystemPreference[granio.SystemColors]{Value: p, Available: true},
+	})
 	a.Settings().SetTheme(adapted)
 	button := NewButton("Контраст", nil)
 	r := cache.Renderer(button).(*buttonRenderer)

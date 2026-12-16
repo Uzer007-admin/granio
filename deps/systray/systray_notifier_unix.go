@@ -5,8 +5,7 @@ import (
 	"github.com/Uzer007-admin/granio/deps/systray/internal/generated/notifier"
 )
 
-type leftRightNotifierItem struct {
-}
+type leftRightNotifierItem struct{}
 
 func newLeftRightNotifierItem() notifier.StatusNotifierItemer {
 	return &leftRightNotifierItem{}

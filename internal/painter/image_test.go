@@ -100,7 +100,7 @@ func TestScaleImageSmoothPreservesSubimagePixels(t *testing.T) {
 	src := image.NewNRGBA(image.Rect(-9, -5, 130, 100))
 	for y := src.Rect.Min.Y; y < src.Rect.Max.Y; y++ {
 		for x := src.Rect.Min.X; x < src.Rect.Max.X; x++ {
-			src.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 23), G: uint8(y * 19), B: 201, A: uint8(x + 3*y)})
+			src.SetNRGBA(x, y, color.NRGBA{R: uint8((x * 23) & 0xff), G: uint8((y * 19) & 0xff), B: 201, A: uint8((x + 3*y) & 0xff)})
 		}
 	}
 	src = src.SubImage(image.Rect(3, 4, 104, 71)).(*image.NRGBA)

@@ -58,8 +58,13 @@ func TestGlyphAtlasCachedViewTracksClipAndPosition(t *testing.T) {
 		// Compare geometry against an independent atlas. Slot coordinates
 		// can differ because each view requests a different set of glyphs.
 		for _, test := range []struct{ x, y, scale, edge float32 }{
-			{0, 0, 1, 160}, {0, 29, 1, 160}, {0, -31, 1, 160}, {-47.5, 12, 1, 160},
-			{-47.5, 12, 1, 60}, {-47.5, 12, 1.25, 188}, {0, 0, 1, 160},
+			{0, 0, 1, 160},
+			{0, 29, 1, 160},
+			{0, -31, 1, 160},
+			{-47.5, 12, 1, 160},
+			{-47.5, 12, 1, 60},
+			{-47.5, 12, 1.25, 188},
+			{0, 0, 1, 160},
 		} {
 			pos := granio.NewPos(test.x, test.y)
 			var other painter.GlyphAtlas

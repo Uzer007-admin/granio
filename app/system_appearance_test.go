@@ -10,7 +10,7 @@ import (
 )
 
 func TestSystemAppearancePreservesOverridesAndMotionPolicy(t *testing.T) {
-	s := &settings{variant: theme.VariantLight, theme: theme.DarkTheme(), themeSpecified: true, schema: SettingsSchema{ThemeName: "light"}}
+	s := &settings{variant: theme.VariantLight, theme: theme.DefaultTheme(), themeSpecified: true, schema: SettingsSchema{ThemeName: "light"}}
 	themeObject := s.theme
 	snapshot := granio.SystemAppearance{Generation: 1, Available: true, ColorScheme: granio.SystemPreference[granio.SystemColorScheme]{Value: granio.SystemColorDark, Available: true}, ReducedMotion: granio.SystemPreference[bool]{Value: true, Available: true}}
 	s.applySystemAppearance(snapshot)
@@ -47,10 +47,12 @@ func TestSystemAppearanceModernThemeUpdates(t *testing.T) {
 	s := &settings{theme: modern, variant: theme.VariantLight, themeSpecified: true, schema: SettingsSchema{ThemeName: "light"}}
 	var changes int
 	s.AddListener(func(granio.Settings) { changes++ })
-	snapshot := granio.SystemAppearance{Available: true, Generation: 1,
+	snapshot := granio.SystemAppearance{
+		Available: true, Generation: 1,
 		ColorScheme: granio.SystemPreference[granio.SystemColorScheme]{Value: granio.SystemColorDark, Available: true},
 		TextScale:   granio.SystemPreference[float32]{Value: 1.5, Available: true},
-		Accent:      granio.SystemPreference[color.NRGBA]{Value: color.NRGBA{R: 180, B: 80, A: 255}, Available: true}}
+		Accent:      granio.SystemPreference[color.NRGBA]{Value: color.NRGBA{R: 180, B: 80, A: 255}, Available: true},
+	}
 	s.applySystemAppearance(snapshot)
 	if changes != 1 || s.ThemeVariant() != theme.VariantLight || s.Theme().Size(theme.SizeNameText) != 21 {
 		t.Fatal("appearance was not applied coherently with the variant override")

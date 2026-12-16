@@ -12,6 +12,14 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
+const (
+	maxOutlineCount = 1024
+)
+
+const (
+	outlinePixelLimit = 64 << 10
+)
+
 // TextRasterizer belongs to one software canvas. Changing rows can reuse
 // vector outlines and scanner storage even on a full-string bitmap miss.
 // The owner discards it together with the bitmaps on a font change.
@@ -44,7 +52,7 @@ func (r *TextRasterizer) outline(key outlineKey) ([]font.Segment, bool) {
 	if r.outlines == nil {
 		r.outlines = make(map[outlineKey][]font.Segment)
 	}
-	if r.bytes+cost > outlineBudget || len(r.outlines) >= 1024 {
+	if r.bytes+cost > outlineBudget || len(r.outlines) >= maxOutlineCount {
 		clear(r.outlines)
 		r.bytes = 0
 	}
@@ -65,7 +73,7 @@ type outlineRasterizer struct {
 func (r *outlineRasterizer) begin(dst draw.Image, scale float32) bool {
 	bounds := dst.Bounds()
 	width, height := bounds.Dx(), bounds.Dy()
-	if width <= 0 || height <= 0 || width > (64<<10)/height || scale <= 0 {
+	if width <= 0 || height <= 0 || width > outlinePixelLimit/height || scale <= 0 {
 		return false
 	}
 	if r.scanner == nil {

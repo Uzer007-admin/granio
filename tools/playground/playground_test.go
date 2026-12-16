@@ -15,6 +15,8 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const encodedRect = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEUlEQVR4nGJiwAtGpbFKAwYADogAFRbNyHoAAAAASUVORK5CYII="
+
 func TestRender(t *testing.T) {
 	obj := canvas.NewRectangle(color.Black)
 	obj.SetMinSize(granio.NewSquareSize(10))

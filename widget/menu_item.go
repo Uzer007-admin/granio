@@ -13,6 +13,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	menuDisabledOpacity = 0.198
+)
+
 var (
 	_ granio.Widget     = (*menuItem)(nil)
 	_ desktop.Hoverable = (*menuItem)(nil)
@@ -368,7 +372,7 @@ func shortcutColor(th granio.Theme) color.Color {
 	}
 	v := granio.CurrentApp().Settings().ThemeVariant()
 	r, g, b, a := fynecolor.ToNRGBA(th.Color(theme.ColorNameForeground, v))
-	a = uint8(float32(a) * 0.198)
+	a = uint8(float32(a) * menuDisabledOpacity)
 	return color.NRGBA{R: r, G: g, B: b, A: a}
 }
 

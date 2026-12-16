@@ -11,6 +11,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
 )
 
+const (
+	visualPolicyIntervalMillis = 500
+)
+
 func windowVisualAlphaFormat() bool { return true }
 
 type windowVisualPolicy struct {
@@ -22,9 +26,11 @@ type windowVisualPolicy struct {
 
 func (w *window) queryWindowVisualPolicy() (windowVisualPolicy, glfw.BackgroundEffectState, error) {
 	s, err := w.viewport.QueryBackgroundEffects()
-	p := windowVisualPolicy{platform: s.Platform, composition: s.Composition,
+	p := windowVisualPolicy{
+		platform: s.Platform, composition: s.Composition,
 		alpha: s.AlphaSurface, blur: s.BlurAvailable, revision: s.Revision,
-		compositor: s.Compositor, queryFailed: err != nil}
+		compositor: s.Compositor, queryFailed: err != nil,
+	}
 	if settings, ok := granio.CurrentApp().Settings().(granio.SystemAppearanceProvider); ok {
 		snapshot := settings.SystemAppearance()
 		p.highContrast = snapshot.HighContrast.Available && snapshot.HighContrast.Value
@@ -121,7 +127,7 @@ func (w *window) refreshVisualPolicy() time.Time {
 	if !w.visuals.active.Load() || w.viewport == nil || w.closing || time.Now().Before(w.visuals.policyNext) {
 		return time.Time{}
 	}
-	w.visuals.policyNext = time.Now().Add(500 * time.Millisecond)
+	w.visuals.policyNext = time.Now().Add(visualPolicyIntervalMillis * time.Millisecond)
 	policy, _, _ := w.queryWindowVisualPolicy()
 	if policy != w.visuals.lastPolicy {
 		w.applyWindowVisuals()

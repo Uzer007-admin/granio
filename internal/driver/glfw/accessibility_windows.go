@@ -33,8 +33,10 @@ type winAccessibility struct {
 	nodes   map[uint64]accessibleNode
 }
 
-var winAccessibleWindows sync.Map // HWND -> *winAccessibility
-var winAccessibleNext atomic.Uint64
+var (
+	winAccessibleWindows sync.Map // HWND -> *winAccessibility
+	winAccessibleNext    atomic.Uint64
+)
 
 func (w *window) updateAccessibility() {
 	if w.viewport == nil {
@@ -203,15 +205,18 @@ func raiseWindowsAccessibilityChanges(hwnd uintptr, id uint64, old, node accessi
 		C.WinAccessibilityNumberProperty(handle, element, C.UIA_RangeValueValuePropertyId, C.double(old.number), C.double(node.number))
 	}
 }
+
 func nativeNodeEqual(a, b accessibleNode) bool {
 	return a.name == b.name && a.value == b.value && a.state == b.state && a.position == b.position && a.size == b.size && a.role == b.role && a.selectionStart == b.selectionStart && a.selectionEnd == b.selectionEnd && a.rows == b.rows && a.columns == b.columns && a.row == b.row && a.column == b.column && a.multiple == b.multiple && a.number == b.number && a.minimum == b.minimum && a.maximum == b.maximum && a.step == b.step && a.offscreen == b.offscreen && slices.Equal(a.actions, b.actions)
 }
+
 func boolInt(value bool) int {
 	if value {
 		return 1
 	}
 	return 0
 }
+
 func winAccessibilityRole(role granio.AccessibleRole) int {
 	switch role {
 	case granio.AccessibleRoleButton:
@@ -470,6 +475,7 @@ func goWinAccessibilityRectangles(hwnd C.uintptr_t, id C.uint64_t, start, end C.
 	})
 	return C.int(count)
 }
+
 func stateCanvas(hwnd uintptr) *glCanvas {
 	if stored, ok := imeWindows.Load(hwnd); ok {
 		return stored.(*winIME).window.canvas
@@ -564,15 +570,19 @@ func goWinAccessibilityGridItem(hwnd C.uintptr_t, id C.uint64_t, row, column C.i
 }
 func windowsAccessibilityContractTest() bool     { return C.WinAccessibilityContractTest() != 0 }
 func windowsAccessibilityTextContractTest() bool { return C.WinAccessibilityTextContractTest() != 0 }
+
 func windowsAccessibilityEventsContractTest() bool {
 	return C.WinAccessibilityEventsContractTest() != 0
 }
+
 func windowsAccessibilityScrollRangeTest(hwnd uintptr, id uint64, start, end int) bool {
 	return C.WinAccessibilityScrollTextRange(C.uintptr_t(hwnd), C.uint64_t(id), C.int(start), C.int(end), 1) != 0
 }
+
 func windowsAccessibilitySelectionContractTest(hwnd uintptr, id, child uint64) bool {
 	return C.WinAccessibilitySelectionContractTest(C.uintptr_t(hwnd), C.uint64_t(id), C.uint64_t(child)) != 0
 }
+
 func windowsAccessibilityVirtualContractTest(hwnd uintptr, id uint64) bool {
 	return C.WinAccessibilityVirtualContractTest(C.uintptr_t(hwnd), C.uint64_t(id)) != 0
 }

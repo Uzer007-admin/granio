@@ -69,24 +69,25 @@ func initCursors() {
 }
 
 // Declare conformity to Window interface
-var _ granio.Window = (*window)(nil)
-var _ driver.RenderingWindow = (*window)(nil)
+var (
+	_ granio.Window          = (*window)(nil)
+	_ driver.RenderingWindow = (*window)(nil)
+)
 
 type window struct {
-	visuals              windowVisualState
-	viewport             *glfw.Window
-	frame                presentGate
-	created              bool
-	decorate             bool
-	closing              bool
-	fixedSize            bool
-	software             bool
-	renderMode           driver.RenderMode
-	framebuffer          image.Point
-	presentation         windowPresentation
-	scalePolicy          desktop.ScalePolicy
-	clientTitleBar       desktop.ClientTitleBarOptions
-	clientTitleBarActive bool
+	visuals     windowVisualState
+	viewport    *glfw.Window
+	frame       presentGate
+	created     bool
+	decorate    bool
+	closing     bool
+	fixedSize   bool
+	software    bool
+	renderMode  driver.RenderMode
+	framebuffer image.Point
+	windowOutput
+	scalePolicy desktop.ScalePolicy
+	clientTitleBarState
 
 	cursor       desktop.Cursor
 	customCursor *glfw.Cursor
@@ -785,9 +786,10 @@ func desktopModifier(mods glfw.ModifierKey) granio.KeyModifier {
 func desktopModifierCorrected(mods glfw.ModifierKey, key glfw.Key, action glfw.Action) granio.KeyModifier {
 	// On X11, pressing/releasing modifier keys does not include newly pressed/released keys in 'mod' mask.
 	// https://github.com/glfw/glfw/issues/1630
-	if action == glfw.Press || action == glfw.Repeat {
+	switch action {
+	case glfw.Press, glfw.Repeat:
 		mods |= glfwKeyToModifier(key)
-	} else if action == glfw.Release {
+	case glfw.Release:
 		mods &= ^glfwKeyToModifier(key)
 	}
 	return desktopModifier(mods)
@@ -921,79 +923,9 @@ func (w *window) create() {
 		pixHeight = fallbackScreenSize
 	}
 
-	var win *glfw.Window
-	for {
-		w.preparePresentation()
-		if w.software {
-			glfw.WindowHint(glfw.ClientAPI, glfw.NoAPI)
-		}
-		transparent := glfw.False
-		if alphaSurface {
-			transparent = glfw.True
-		}
-		glfw.WindowHint(glfw.TransparentFramebuffer, transparent)
-		w.preparePresentationWindow(alphaSurface, desktopGL)
-		var err error
-		win, err = glfw.CreateWindow(pixWidth, pixHeight, w.title, nil, nil)
-		// Не оставляем глобальные hints для другого окна даже при отказе.
-		w.resetPresentationWindowHint()
-		glfw.WindowHint(glfw.TransparentFramebuffer, glfw.False)
-		if win == nil {
-			if err == nil {
-				err = errors.New("GLFW did not create a window")
-			}
-			if w.retryPresentationWindow(true) {
-				alphaSurface = false
-				continue
-			}
-			if w.fallbackToSoftware(err) {
-				alphaSurface = w.beginVisualCreation()
-				continue
-			}
-			w.failVisualCreation()
-			w.driver.initFailed("window creation error", err)
-			return
-		}
-		w.viewport = win
-		w.RunWithContext(func() {
-			w.canvas.SetPainter(newWindowPainter(w))
-			w.canvas.Painter().Init()
-			if !w.software && w.canvas.Painter().MaxTextureSize() <= 0 {
-				err = errOpenGLRendererInit
-				return
-			}
-			w.initPresentation()
-			// Granio already paces windowed frames. A second wait in WGL's
-			// GLES swap blocks input on the application thread.
-			if !w.software && (build.IsWayland || runtime.GOOS == goos.Windows && !desktopGL && !w.FullScreen()) {
-				glfw.SwapInterval(0)
-			}
-		})
-		if err != nil {
-			win.Destroy()
-			w.viewport = nil
-			w.canvas.SetPainter(nil)
-			if w.fallbackToSoftware(err) {
-				alphaSurface = w.beginVisualCreation()
-				continue
-			}
-			w.failVisualCreation()
-			w.driver.initFailed("renderer initialization error", err)
-			return
-		}
-		if !w.retryPresentationWindow(false) {
-			// A lightweight window hasn't attempted to initialize GL yet.
-			if !w.software {
-				w.driver.renderFallback = false
-			}
-			break
-		}
-		// NOREDIRECTIONBITMAP неизменяем после CreateWindowEx. При отказе
-		// DirectComposition создаём обычный opaque HWND до callbacks/Show.
-		w.releasePresentation()
-		win.Destroy()
-		w.viewport = nil
-		alphaSurface = false
+	win := w.createViewport(pixWidth, pixHeight, alphaSurface, desktopGL)
+	if win == nil {
+		return
 	}
 
 	// macOS 26 places new windows on a different screen than existing app windows;
@@ -1055,6 +987,83 @@ func (w *window) create() {
 	// Initialize accessibility support
 	w.initAccessibilityForWindow()
 	w.applyWindowVisuals()
+}
+
+func (w *window) createViewport(pixWidth, pixHeight int, alphaSurface, desktopGL bool) *glfw.Window {
+	var win *glfw.Window
+	for {
+		w.preparePresentation()
+		if w.software {
+			glfw.WindowHint(glfw.ClientAPI, glfw.NoAPI)
+		}
+		transparent := glfw.False
+		if alphaSurface {
+			transparent = glfw.True
+		}
+		glfw.WindowHint(glfw.TransparentFramebuffer, transparent)
+		w.preparePresentationWindow(alphaSurface, desktopGL)
+		var err error
+		win, err = glfw.CreateWindow(pixWidth, pixHeight, w.title, nil, nil)
+		// Не оставляем глобальные hints для другого окна даже при отказе.
+		w.resetPresentationWindowHint()
+		glfw.WindowHint(glfw.TransparentFramebuffer, glfw.False)
+		if win == nil {
+			if err == nil {
+				err = errors.New("GLFW did not create a window")
+			}
+			if w.retryPresentationWindow(true) {
+				alphaSurface = false
+				continue
+			}
+			if w.fallbackToSoftware(err) {
+				alphaSurface = w.beginVisualCreation()
+				continue
+			}
+			w.failVisualCreation()
+			w.driver.initFailed("window creation error", err)
+			return nil
+		}
+		w.viewport = win
+		w.RunWithContext(func() {
+			w.canvas.SetPainter(newWindowPainter(w))
+			w.canvas.Painter().Init()
+			if !w.software && w.canvas.Painter().MaxTextureSize() <= 0 {
+				err = errOpenGLRendererInit
+				return
+			}
+			w.initPresentation()
+			// Granio already paces windowed frames. A second wait in WGL's
+			// GLES swap blocks input on the application thread.
+			if !w.software && (build.IsWayland || runtime.GOOS == goos.Windows && !desktopGL && !w.FullScreen()) {
+				glfw.SwapInterval(0)
+			}
+		})
+		if err != nil {
+			win.Destroy()
+			w.viewport = nil
+			w.canvas.SetPainter(nil)
+			if w.fallbackToSoftware(err) {
+				alphaSurface = w.beginVisualCreation()
+				continue
+			}
+			w.failVisualCreation()
+			w.driver.initFailed("renderer initialization error", err)
+			return nil
+		}
+		if !w.retryPresentationWindow(false) {
+			// A lightweight window hasn't attempted to initialize GL yet.
+			if !w.software {
+				w.driver.renderFallback = false
+			}
+			return win
+		}
+		// NOREDIRECTIONBITMAP неизменяем после CreateWindowEx. При отказе
+		// DirectComposition создаём обычный opaque HWND до callbacks/Show.
+		w.releasePresentation()
+		win.Destroy()
+		w.viewport = nil
+		alphaSurface = false
+	}
 }
 
 var errOpenGLRendererInit = errors.New("OpenGL renderer initialization failed")

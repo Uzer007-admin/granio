@@ -25,9 +25,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var visualUser32 = windows.NewLazySystemDLL("user32.dll")
-var visualGDI32 = windows.NewLazySystemDLL("gdi32.dll")
-var visualDWM = windows.NewLazySystemDLL("dwmapi.dll")
+var (
+	visualUser32 = windows.NewLazySystemDLL("user32.dll")
+	visualGDI32  = windows.NewLazySystemDLL("gdi32.dll")
+	visualDWM    = windows.NewLazySystemDLL("dwmapi.dll")
+)
 
 // This diagnostic reads only our own foreground client rectangle. It refuses
 // to read the screen if another top-level window owns any sampled point. It is

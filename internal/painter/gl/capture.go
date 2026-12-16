@@ -83,7 +83,7 @@ func (p *painter) captureAPI() (captureBackend, error) {
 func (p *painter) CaptureCanvas(c granio.Canvas, draw func()) (img image.Image, err error) {
 	err = capabilities.ErrNoContext
 	p.contextProvider.RunWithContext(func() { img, err = p.captureCanvasCurrent(c, draw) })
-	return
+	return img, err
 }
 
 func (p *painter) captureCanvasCurrent(c granio.Canvas, draw func()) (image.Image, error) {

@@ -91,7 +91,8 @@ func (s *settings) ShowAnimations() bool {
 	if policy, ok := s.theme.(granio.MotionTheme); ok {
 		local = policy.Motion(granio.MotionHover).Disabled
 	}
-	return !local && !s.schema.DisableAnimations && !build.NoAnimations && !(appearance.Available && appearance.ReducedMotion.Available && appearance.ReducedMotion.Value)
+	reduced := appearance.Available && appearance.ReducedMotion.Available && appearance.ReducedMotion.Value
+	return !local && !s.schema.DisableAnimations && !build.NoAnimations && !reduced
 }
 
 func (s *settings) SystemAppearance() granio.SystemAppearance {

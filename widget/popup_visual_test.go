@@ -16,7 +16,7 @@ func TestModernPopupEscapeRestoresEntryFocusAndSelection(t *testing.T) {
 	e := NewEntry()
 	e.SetText("Русский English")
 	window := a.NewWindow("Popup focus")
-	window.SetContent(granio.NewContainerWithLayout(layout.NewVBoxLayout(), e))
+	window.SetContent(&granio.Container{Layout: layout.NewVBoxLayout(), Objects: []granio.CanvasObject{e}})
 	window.Resize(granio.NewSize(500, 350))
 	c := window.Canvas()
 	c.Focus(e)

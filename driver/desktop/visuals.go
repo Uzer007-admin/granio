@@ -7,10 +7,15 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 )
 
+const (
+	unknownVisualName = "Unknown"
+)
+
 // WindowBackdrop describes the OS-composited window background. In-canvas
 // materials have their own canvas.Material API and are not window backdrops.
 type WindowBackdrop uint8
 
+// Режимы фона окна.
 const (
 	BackdropOpaque WindowBackdrop = iota
 	BackdropMica
@@ -28,17 +33,21 @@ func (b WindowBackdrop) String() string {
 	if int(b) < len(values) {
 		return values[b]
 	}
-	return "Unknown"
+	return unknownVisualName
 }
 
+// BackdropSupport хранит множество доступных режимов фона.
 type BackdropSupport uint8
 
+// Supports проверяет наличие режима в наборе.
 func (s BackdropSupport) Supports(backdrop WindowBackdrop) bool {
 	return backdrop <= BackdropSystemBlur && s&(1<<backdrop) != 0
 }
 
+// VisualFallbackPolicy определяет реакцию на недоступный эффект.
 type VisualFallbackPolicy uint8
 
+// Политики обработки недоступных эффектов.
 const (
 	VisualFallbackOpaque VisualFallbackPolicy = iota
 	VisualFallbackFail
@@ -49,8 +58,10 @@ const (
 // decorations when a material is requested.
 type VisualFramePolicy uint8
 
+// VisualFramePreserve сохраняет системное оформление окна.
 const VisualFramePreserve VisualFramePolicy = 0
 
+// VisualOptions задаёт материал, подготовку альфа-канала и поведение при отказе.
 type VisualOptions struct {
 	Backdrop WindowBackdrop
 	// PrepareAlpha reserves the format before native surface creation. It does
@@ -62,8 +73,10 @@ type VisualOptions struct {
 	Frame        VisualFramePolicy
 }
 
+// VisualPhase описывает этап применения настроек окна.
 type VisualPhase uint8
 
+// Этапы применения настроек окна.
 const (
 	VisualPending VisualPhase = iota
 	VisualReady
@@ -77,11 +90,13 @@ func (p VisualPhase) String() string {
 	if int(p) < len(values) {
 		return values[p]
 	}
-	return "Unknown"
+	return unknownVisualName
 }
 
+// VisualFallbackReason указывает причину отказа от запрошенного режима.
 type VisualFallbackReason uint8
 
+// Причины перехода к резервному режиму.
 const (
 	VisualReasonNone VisualFallbackReason = iota
 	VisualUnsupportedOS
@@ -101,11 +116,13 @@ func (r VisualFallbackReason) String() string {
 	if int(r) < len(values) {
 		return values[r]
 	}
-	return "Unknown"
+	return unknownVisualName
 }
 
+// VisualBackend указывает механизм вывода окна.
 type VisualBackend uint8
 
+// Механизмы вывода окна.
 const (
 	VisualBackendUnknown VisualBackend = iota
 	VisualBackendOpaque
@@ -116,6 +133,7 @@ const (
 	VisualBackendDirectComposition
 )
 
+// VisualCapabilities describes available backdrops and the current surface.
 // Before native creation the Known fields may be false. Generation identifies
 // a surface lifetime; OS support and actual created surface are independent.
 type VisualCapabilities struct {
@@ -132,7 +150,7 @@ type VisualCapabilities struct {
 	Backend                           VisualBackend
 }
 
-// Completion reports our graphics/native request, not optical proof of a compositor.
+// VisualStatus reports the progress of a graphics request. The compositor may choose another effect.
 // NativeAccepted is distinct from SurfaceReady. PreparedFrames counts frames
 // submitted for this request; FirstFrameBeforeShow records hidden preparation.
 type VisualStatus struct {
@@ -147,6 +165,7 @@ type VisualStatus struct {
 	FirstFrameBeforeShow         bool
 }
 
+// Ошибки настройки фона окна.
 var (
 	ErrVisualUnsupported   = errors.New("desktop: window visuals unsupported")
 	ErrVisualOptions       = errors.New("desktop: invalid visual options")
@@ -154,6 +173,7 @@ var (
 	ErrVisualWindowClosed  = errors.New("desktop: window closed")
 )
 
+// ValidateVisualOptions проверяет настройки до передачи драйверу.
 func ValidateVisualOptions(options VisualOptions) error {
 	if options.Backdrop > BackdropSystemBlur || options.Fallback > VisualFallbackFail || options.Frame != VisualFramePreserve {
 		return ErrVisualOptions
@@ -190,6 +210,7 @@ func SetWindowBackdropTint(window granio.Window, tint color.NRGBA) error {
 	return ErrVisualUnsupported
 }
 
+// ConfigureWindowVisuals передаёт настройки окну и возвращает номер запроса.
 func ConfigureWindowVisuals(window granio.Window, options VisualOptions) (uint64, error) {
 	if err := ValidateVisualOptions(options); err != nil {
 		return 0, err

@@ -14,6 +14,7 @@ func readClipboardData(format string) ([]byte, error) {
 	}
 	return []byte(glfw.GetClipboardString()), nil
 }
+
 func writeClipboardData(data map[string][]byte) error {
 	if len(data) != 1 {
 		return errClipboardFormat

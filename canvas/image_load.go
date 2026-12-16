@@ -17,6 +17,15 @@ import (
 	"github.com/Uzer007-admin/granio/v3/storage"
 )
 
+const (
+	defaultMaxImagePixels = 64_000_000
+	imageDigestBytes      = 12
+)
+
+const (
+	defaultMaxImageBytes = 64 << 20
+)
+
 // ImageLoadOptions bounds an image load. Zero values use defaults of 64 MiB of
 // encoded data and 64 million bitmap pixels. Larger limits may be supplied for
 // trusted large images. SVG raster dimensions are determined by the canvas.
@@ -46,10 +55,10 @@ func LoadImageWithOptions(ctx context.Context, uri granio.URI, options ImageLoad
 		return nil, errors.New("image byte limit must be non-negative")
 	}
 	if options.MaxEncodedBytes == 0 {
-		options.MaxEncodedBytes = 64 << 20
+		options.MaxEncodedBytes = defaultMaxImageBytes
 	}
 	if options.MaxPixels == 0 {
-		options.MaxPixels = 64_000_000
+		options.MaxPixels = defaultMaxImagePixels
 	}
 	var reader io.ReadCloser
 	if uri.Scheme() == "http" || uri.Scheme() == "https" {
@@ -61,7 +70,7 @@ func LoadImageWithOptions(ctx context.Context, uri granio.URI, options ImageLoad
 		if err != nil {
 			return nil, err
 		}
-		if response.StatusCode < 200 || response.StatusCode >= 300 {
+		if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 			response.Body.Close()
 			return nil, fmt.Errorf("image request returned HTTP %d", response.StatusCode)
 		}
@@ -90,7 +99,7 @@ func LoadImageWithOptions(ctx context.Context, uri granio.URI, options ImageLoad
 	}
 	// A content hash separates equally named images and reuses identical SVGs.
 	sum := sha256.Sum256(data)
-	resource := granio.NewStaticResource(fmt.Sprintf("%x-%s", sum[:12], path.Base(uri.Path())), data)
+	resource := granio.NewStaticResource(fmt.Sprintf("%x-%s", sum[:imageDigestBytes], path.Base(uri.Path())), data)
 	if svg.IsResourceSVG(resource) {
 		decoder, err := svg.NewDecoder(bytes.NewReader(data))
 		if err != nil {

@@ -4,13 +4,18 @@ package painter
 
 import "golang.org/x/sys/cpu"
 
+const (
+	avxBlockSize = 32
+	sseBlockSize = 16
+)
+
 func premultiplyBlocks(dst, src []byte) int {
-	if len(src) >= 32 && cpu.X86.HasAVX2 {
-		n := len(src) &^ 31
+	if len(src) >= avxBlockSize && cpu.X86.HasAVX2 {
+		n := len(src) &^ (avxBlockSize - 1)
 		premultiplyAVX2(dst[:n], src[:n])
 		return n
 	}
-	n := len(src) &^ 15
+	n := len(src) &^ (sseBlockSize - 1)
 	if n != 0 {
 		premultiplySSE2(dst[:n], src[:n])
 	}

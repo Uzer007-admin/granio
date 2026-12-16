@@ -15,34 +15,42 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/scale"
 )
 
-const atspiRoot = dbus.ObjectPath("/org/a11y/atspi/accessible/root")
-const atspiAccessible = "org.a11y.atspi.Accessible"
-const atspiComponent = "org.a11y.atspi.Component"
-const atspiAction = "org.a11y.atspi.Action"
-const atspiText = "org.a11y.atspi.Text"
-const atspiEditable = "org.a11y.atspi.EditableText"
-const atspiValue = "org.a11y.atspi.Value"
-const atspiSelection = "org.a11y.atspi.Selection"
-const atspiTable = "org.a11y.atspi.Table"
+const (
+	atspiRoot       = dbus.ObjectPath("/org/a11y/atspi/accessible/root")
+	atspiAccessible = "org.a11y.atspi.Accessible"
+	atspiComponent  = "org.a11y.atspi.Component"
+	atspiAction     = "org.a11y.atspi.Action"
+	atspiText       = "org.a11y.atspi.Text"
+	atspiEditable   = "org.a11y.atspi.EditableText"
+	atspiValue      = "org.a11y.atspi.Value"
+	atspiSelection  = "org.a11y.atspi.Selection"
+	atspiTable      = "org.a11y.atspi.Table"
+)
 
 type atspiReference struct {
 	Bus  string
 	Path dbus.ObjectPath
 }
-type atspiRectangle struct{ X, Y, Width, Height int32 }
-type atspiRelation struct {
-	Type    uint32
-	Targets []atspiReference
-}
-type atspiActionInfo struct{ Name, Description, KeyBinding string }
-type atspiElement struct {
-	node      accessibleNode
-	path      dbus.ObjectPath
-	parent    dbus.ObjectPath
-	children  []dbus.ObjectPath
-	rectangle atspiRectangle
-	window    *window
-}
+type (
+	atspiRectangle struct{ X, Y, Width, Height int32 }
+	atspiRelation  struct {
+		Type    uint32
+		Targets []atspiReference
+	}
+)
+
+type (
+	atspiActionInfo struct{ Name, Description, KeyBinding string }
+	atspiElement    struct {
+		node      accessibleNode
+		path      dbus.ObjectPath
+		parent    dbus.ObjectPath
+		children  []dbus.ObjectPath
+		rectangle atspiRectangle
+		window    *window
+	}
+)
+
 type atspiManager struct {
 	mu              sync.RWMutex
 	conn            *dbus.Conn
@@ -54,8 +62,10 @@ type atspiManager struct {
 	next            uint64
 }
 
-var linuxAccessibility = &atspiManager{elements: make(map[dbus.ObjectPath]atspiElement), windows: make(map[*window][]dbus.ObjectPath), parent: atspiReference{Path: "/org/a11y/atspi/null"}}
-var atspiConnectOnce sync.Once
+var (
+	linuxAccessibility = &atspiManager{elements: make(map[dbus.ObjectPath]atspiElement), windows: make(map[*window][]dbus.ObjectPath), parent: atspiReference{Path: "/org/a11y/atspi/null"}}
+	atspiConnectOnce   sync.Once
+)
 
 func (*window) initAccessibilityForWindow() {
 	atspiConnectOnce.Do(func() { go linuxAccessibility.connect() })
@@ -187,9 +197,13 @@ func (w *window) updateAccessibility() {
 		if existed && (old.node.name != node.name || old.node.value != node.value || old.node.state != node.state || old.node.cursor != node.cursor || old.node.number != node.number || old.node.selectionStart != node.selectionStart || old.node.selectionEnd != node.selectionEnd) {
 			changed = append(changed, old)
 		}
-		m.elements[paths[i]] = atspiElement{node: node, path: paths[i], parent: parent, children: children, window: w,
-			rectangle: atspiRectangle{int32(x + scale.ToScreenCoordinate(w.canvas, position.X)), int32(y + scale.ToScreenCoordinate(w.canvas, position.Y)),
-				int32(scale.ToScreenCoordinate(w.canvas, node.size.Width)), int32(scale.ToScreenCoordinate(w.canvas, node.size.Height))}}
+		m.elements[paths[i]] = atspiElement{
+			node: node, path: paths[i], parent: parent, children: children, window: w,
+			rectangle: atspiRectangle{
+				int32(x + scale.ToScreenCoordinate(w.canvas, position.X)), int32(y + scale.ToScreenCoordinate(w.canvas, position.Y)),
+				int32(scale.ToScreenCoordinate(w.canvas, node.size.Width)), int32(scale.ToScreenCoordinate(w.canvas, node.size.Height)),
+			},
+		}
 	}
 	childChanges := make([]struct {
 		parent, path dbus.ObjectPath
@@ -301,6 +315,7 @@ func (w *window) updateAccessibility() {
 func (m *atspiManager) event(path dbus.ObjectPath, kind, detail string, number int32, value dbus.Variant) {
 	m.eventDetails(path, kind, detail, number, 0, value)
 }
+
 func (m *atspiManager) eventDetails(path dbus.ObjectPath, kind, detail string, first, second int32, value dbus.Variant) {
 	m.mu.RLock()
 	conn := m.conn
@@ -357,6 +372,7 @@ func (m *atspiManager) export(path dbus.ObjectPath, application bool) {
 		_ = m.conn.Export(object, path, "org.a11y.atspi.Application")
 	}
 }
+
 func (m *atspiManager) unexport(path dbus.ObjectPath) {
 	if m.conn == nil {
 		return
@@ -380,6 +396,7 @@ func (o *atspiObject) element() (atspiElement, *dbus.Error) {
 	}
 	return element, nil
 }
+
 func (o *atspiObject) GetChildren() ([]atspiReference, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -405,6 +422,7 @@ func (o *atspiObject) GetChildren() ([]atspiReference, *dbus.Error) {
 	}
 	return children, nil
 }
+
 func (o *atspiObject) GetChildAtIndex(index int32) (atspiReference, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -434,6 +452,7 @@ func (o *atspiObject) GetChildAtIndex(index int32) (atspiReference, *dbus.Error)
 	}
 	return children[index], nil
 }
+
 func (o *atspiObject) GetIndexInParent() (int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -452,6 +471,7 @@ func (o *atspiObject) GetIndexInParent() (int32, *dbus.Error) {
 	}
 	return -1, nil
 }
+
 func (o *atspiObject) GetRole() (uint32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -460,10 +480,12 @@ func (o *atspiObject) GetRole() (uint32, *dbus.Error) {
 	if o.path == atspiRoot {
 		return 75, nil
 	}
-	role := map[granio.AccessibleRole]uint32{granio.AccessibleRoleContainer: 39, granio.AccessibleRoleButton: 43, granio.AccessibleRoleText: 29,
+	role := map[granio.AccessibleRole]uint32{
+		granio.AccessibleRoleContainer: 39, granio.AccessibleRoleButton: 43, granio.AccessibleRoleText: 29,
 		granio.AccessibleRoleInput: 79, granio.AccessibleRoleCheck: 7, granio.AccessibleRoleList: 31, granio.AccessibleRoleListItem: 32,
 		granio.AccessibleRoleTree: 65, granio.AccessibleRoleTreeItem: 32, granio.AccessibleRoleTable: 55, granio.AccessibleRoleCell: 56,
-		granio.AccessibleRoleSlider: 51, granio.AccessibleRoleProgress: 42, granio.AccessibleRoleLink: 88, granio.AccessibleRoleWindow: 23, granio.AccessibleRoleSelect: 11, granio.AccessibleRoleImage: 27}[e.node.role]
+		granio.AccessibleRoleSlider: 51, granio.AccessibleRoleProgress: 42, granio.AccessibleRoleLink: 88, granio.AccessibleRoleWindow: 23, granio.AccessibleRoleSelect: 11, granio.AccessibleRoleImage: 27,
+	}[e.node.role]
 	if role == 0 {
 		role = 67
 	}
@@ -472,15 +494,18 @@ func (o *atspiObject) GetRole() (uint32, *dbus.Error) {
 	}
 	return role, nil
 }
+
 func (o *atspiObject) GetRoleName() (string, *dbus.Error) {
 	e, err := o.element()
 	return string(e.node.role), err
 }
 func (o *atspiObject) GetLocalizedRoleName() (string, *dbus.Error)    { return o.GetRoleName() }
 func (o *atspiObject) GetRelationSet() ([]atspiRelation, *dbus.Error) { return []atspiRelation{}, nil }
+
 func (o *atspiObject) GetApplication() (atspiReference, *dbus.Error) {
 	return o.manager.reference(atspiRoot), nil
 }
+
 func (o *atspiObject) GetInterfaces() ([]string, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -507,10 +532,12 @@ func (o *atspiObject) GetInterfaces() ([]string, *dbus.Error) {
 	}
 	return result, nil
 }
+
 func (o *atspiObject) GetAttributes() (map[string]string, *dbus.Error) {
 	e, err := o.element()
 	return map[string]string{"value": e.node.value}, err
 }
+
 func (o *atspiObject) GetState() ([]uint32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -553,6 +580,7 @@ func (o *atspiObject) GetState() ([]uint32, *dbus.Error) {
 	}
 	return bits, nil
 }
+
 func (o *atspiObject) GetExtents(coordinates uint32) (atspiRectangle, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -576,10 +604,12 @@ func (o *atspiObject) GetExtents(coordinates uint32) (atspiRectangle, *dbus.Erro
 	}
 	return e.rectangle, nil
 }
+
 func (o *atspiObject) GetPosition(coordinates uint32) (int32, int32, *dbus.Error) {
 	r, err := o.GetExtents(coordinates)
 	return r.X, r.Y, err
 }
+
 func (o *atspiObject) GetSize() (int32, int32, *dbus.Error) {
 	e, err := o.element()
 	return e.rectangle.Width, e.rectangle.Height, err
@@ -595,6 +625,7 @@ func (o *atspiObject) GetActions() ([]atspiActionInfo, *dbus.Error) {
 	}
 	return result, err
 }
+
 func (o *atspiObject) GetName(index int32) (string, *dbus.Error) {
 	e, err := o.element()
 	if index < 0 || int(index) >= len(e.node.actions) {
@@ -602,6 +633,7 @@ func (o *atspiObject) GetName(index int32) (string, *dbus.Error) {
 	}
 	return e.node.actions[index], err
 }
+
 func (o *atspiObject) GetLocalizedName(index int32) (string, *dbus.Error) { return o.GetName(index) }
 func (*atspiObject) GetDescription(index int32) (string, *dbus.Error)     { return "", nil }
 func (*atspiObject) GetKeyBinding(index int32) (string, *dbus.Error)      { return "", nil }
@@ -623,6 +655,7 @@ func (o *atspiObject) DoAction(index int32) (bool, *dbus.Error) {
 	})
 	return true, nil
 }
+
 func (o *atspiObject) GrabFocus() (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -635,6 +668,7 @@ func (o *atspiObject) GrabFocus() (bool, *dbus.Error) {
 	}
 	return false, nil
 }
+
 func (*atspiObject) GetLocale(uint32) (string, *dbus.Error) {
 	return string(granio.CurrentDevice().Locale()), nil
 }
@@ -650,6 +684,7 @@ func (o *atspiObject) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	}
 	return value, nil
 }
+
 func (o *atspiObject) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -700,9 +735,12 @@ func (o *atspiObject) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error
 	if e.node.virtualOwner != nil {
 		count = e.node.virtualCount
 	}
-	return map[string]dbus.Variant{"Name": dbus.MakeVariant(e.node.name), "Description": dbus.MakeVariant(""), "Parent": dbus.MakeVariant(parent),
-		"ChildCount": dbus.MakeVariant(int32(count)), "Locale": dbus.MakeVariant(o.manager.locale), "AccessibleId": dbus.MakeVariant(string(o.path)), "version": dbus.MakeVariant(uint32(1))}, nil
+	return map[string]dbus.Variant{
+		"Name": dbus.MakeVariant(e.node.name), "Description": dbus.MakeVariant(""), "Parent": dbus.MakeVariant(parent),
+		"ChildCount": dbus.MakeVariant(int32(count)), "Locale": dbus.MakeVariant(o.manager.locale), "AccessibleId": dbus.MakeVariant(string(o.path)), "version": dbus.MakeVariant(uint32(1)),
+	}, nil
 }
+
 func (o *atspiObject) Set(iface, name string, value dbus.Variant) *dbus.Error {
 	if iface == atspiValue && name == "CurrentValue" {
 		if number, ok := value.Value().(float64); ok {

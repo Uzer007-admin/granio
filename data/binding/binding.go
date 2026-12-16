@@ -60,8 +60,8 @@ func (l *listener) DataChanged() {
 }
 
 type base struct {
-	listeners     []DataListener
-	listenerCount atomic.Int32
+	listeners    []DataListener
+	hasListeners atomic.Bool
 
 	lock sync.RWMutex
 }
@@ -70,7 +70,7 @@ type base struct {
 func (b *base) AddListener(l DataListener) {
 	granio.Do(func() {
 		b.listeners = append(b.listeners, l)
-		b.listenerCount.Store(int32(len(b.listeners)))
+		b.hasListeners.Store(len(b.listeners) != 0)
 		l.DataChanged()
 	})
 }
@@ -85,7 +85,7 @@ func (b *base) RemoveListener(l DataListener) {
 				b.listeners[i] = b.listeners[lastIndex]
 				b.listeners[lastIndex] = nil
 				b.listeners = b.listeners[:lastIndex]
-				b.listenerCount.Store(int32(len(b.listeners)))
+				b.hasListeners.Store(len(b.listeners) != 0)
 				return
 			}
 		}
@@ -93,7 +93,7 @@ func (b *base) RemoveListener(l DataListener) {
 }
 
 func (b *base) trigger() {
-	if b.listenerCount.Load() == 0 {
+	if !b.hasListeners.Load() {
 		return
 	}
 	granio.Do(b.triggerFromMain)

@@ -11,6 +11,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	colorChannelPaddingUnits = 6
+)
+
 var _ granio.Widget = (*colorChannel)(nil)
 
 // colorChannel controls a channel of a color and triggers the callback when changed.
@@ -146,7 +150,7 @@ func newColorChannelEntry(c *colorChannel) *colorChannelEntry {
 func (e *colorChannelEntry) MinSize() granio.Size {
 	// Ensure space for 3 digits
 	minSize := granio.MeasureText("000", theme.TextSize(), granio.TextStyle{})
-	minSize = minSize.Add(granio.NewSize(theme.Padding()*6, theme.Padding()*4))
+	minSize = minSize.Add(granio.NewSize(theme.Padding()*colorChannelPaddingUnits, theme.Padding()*4))
 	return internal.MaxSizes(minSize, e.Entry.MinSize())
 }
 

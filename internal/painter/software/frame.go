@@ -13,6 +13,15 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	maxFrameSide    = 16384
+	blurSampleBytes = 12
+)
+
+const (
+	softwareBlurBytes = 2 << 20
+)
+
 // FramePainter рисует сохранённое дерево объектов в переиспользуемый CPU-кадр.
 // Его методы вызываются в потоке окна, как и методы GL-painter.
 type FramePainter struct {
@@ -41,7 +50,7 @@ func NewFramePainter(c granio.Canvas) *FramePainter {
 func (*FramePainter) Init()                    {}
 func (*FramePainter) NoObjectTextures()        {}
 func (*FramePainter) Free(granio.CanvasObject) {}
-func (*FramePainter) MaxTextureSize() int      { return 16384 }
+func (*FramePainter) MaxTextureSize() int      { return maxFrameSide }
 func (p *FramePainter) SetFrameBufferScale(factor float32) {
 	if factor > 0 {
 		p.canvas.framebufferScale = factor
@@ -71,9 +80,9 @@ func (p *FramePainter) Clear() {
 	if p.frame == nil {
 		return
 	}
-	background := color.NRGBAModel.Convert(theme.Color(theme.ColorNameBackground)).(color.NRGBA)
-	background.A = 255
-	p.background = uint32(background.R)<<16 | uint32(background.G)<<8 | uint32(background.B)
+	background, _ := color.NRGBAModel.Convert(theme.Color(theme.ColorNameBackground)).(color.NRGBA)
+	background.A = 0xff
+	p.background = uint32(background.R)<<(2*channelShift) | uint32(background.G)<<channelShift | uint32(background.B)
 	fillOpaqueRect(p.frame, p.frame.Bounds(), background.R, background.G, background.B)
 	// RGBA and NRGBA have identical bytes on the opaque window surface.
 	// Share the storage so image/draw can use its RGBA source-over loop.
@@ -130,8 +139,8 @@ func (p *FramePainter) MaterialStatistics() map[string]uint64 {
 	m := &p.material
 	return map[string]uint64{
 		"captures":     m.captures,
-		"pool_bytes":   uint64(cap(m.pixels)*3 + cap(m.work)*3 + cap(m.mask) + cap(m.x)*12),
-		"budget_bytes": 2 << 20,
+		"pool_bytes":   uint64(cap(m.pixels)*3 + cap(m.work)*3 + cap(m.mask) + cap(m.x)*blurSampleBytes),
+		"budget_bytes": softwareBlurBytes,
 	}
 }
 

@@ -20,7 +20,7 @@ func TestNativeUIQueueYieldsToFrames(t *testing.T) {
 	rectangle := canvas.NewRectangle(color.NRGBA{G: 255, A: 255})
 	w.SetContent(rectangle)
 	w.Resize(granio.NewSize(320, 240))
-	runOnMain(func() { w.window.Show() })
+	runOnMain(func() { w.Show() })
 	original := int(d.requestedFrameRate.Load())
 	require.NoError(t, d.SetFrameRate(60))
 	defer func() { _ = d.SetFrameRate(original) }()

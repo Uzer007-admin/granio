@@ -11,6 +11,17 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	instanceColorOffset = 8
+	unpackAlignment     = 0x0CF5
+	verticesPerGlyph    = 6
+	maxUnpackAlignment  = 8
+)
+
+const (
+	maxScratchGlyphBytes = 64 << 10
+)
+
 // This file is the GL half of the glyph atlas in internal/painter's atlas.go.
 // Text and plain rectangles are queued as quads out of one atlas texture and
 // drawn together, so a table of cells and their labels costs one draw call
@@ -71,14 +82,14 @@ func (p *painter) flushQuads() {
 		p.UpdateVertexArray(prog, attrVertex, 2, 2, 0)
 		p.UpdateVertexArray(prog, "vertRect", 4, instanceFloats, unitQuadFloats)
 		p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 4, instanceFloats, unitQuadFloats+4)
-		p.UpdateVertexArray(prog, attrVertexColor, 4, instanceFloats, unitQuadFloats+8)
+		p.UpdateVertexArray(prog, attrVertexColor, 4, instanceFloats, unitQuadFloats+instanceColorOffset)
 		p.drawInstances(quads)
 		if glDebug {
 			p.stats.draws++
 		}
 	} else {
 		vertices := len(p.glyphPending) / glyphVertexFloats
-		quads = vertices / 6
+		quads = vertices / verticesPerGlyph
 		p.UpdateVertexArray(prog, attrVertex, 2, glyphVertexFloats, 0)
 		p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 2, glyphVertexFloats, 2)
 		p.UpdateVertexArray(prog, attrVertexColor, 4, glyphVertexFloats, 4)
@@ -122,10 +133,10 @@ func (p *painter) UploadGlyph(img *image.RGBA, x, y int) {
 	data := img.Pix
 	if p.atlasFormat != colorFormatRGBA {
 		if p.atlasAlignment == 0 {
-			p.atlasAlignment = p.ctx.GetInteger(0x0cf5) // GL_UNPACK_ALIGNMENT
+			p.atlasAlignment = p.ctx.GetInteger(unpackAlignment) // GL_UNPACK_ALIGNMENT
 		}
 		data = glyphCoverage(p.atlasMask, img, p.atlasAlignment)
-		if cap(data) <= 64<<10 {
+		if cap(data) <= maxScratchGlyphBytes {
 			p.atlasMask = data
 		}
 	}
@@ -136,7 +147,7 @@ func (p *painter) UploadGlyph(img *image.RGBA, x, y int) {
 // Pack a single channel without changing the caller's pixel-store state.
 // Glyphs are white premultiplied images, hence alpha and red are identical.
 func glyphCoverage(buf []byte, src *image.RGBA, alignment int) []byte {
-	if alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8 {
+	if alignment != 1 && alignment != 2 && alignment != 4 && alignment != maxUnpackAlignment {
 		alignment = 4
 	}
 	w, h := src.Rect.Dx(), src.Rect.Dy()
@@ -162,15 +173,6 @@ func (p *painter) resetAtlas() {
 	p.atlasTexValid = false
 	p.atlasAlignment = 0
 	p.glyphPending = p.glyphPending[:0]
-}
-
-func allocateAlphaAtlas(c context, size int) uint32 {
-	const alpha = 0x1906 // GL_ALPHA is a filterable coverage texture in GLES 2.
-	c.TexImage2D(texture2D, 0, size, size, alpha, unsignedByte, make([]byte, size*size))
-	if c.GetError() != 0 {
-		return 0
-	}
-	return alpha
 }
 
 // ResizeAtlas swaps the atlas texture for an empty one of the new size.
@@ -293,7 +295,7 @@ func (p *painter) pushQuad(q paint.GlyphQuad, col [4]float32, fw, fh float32) {
 	x1, y1 := q.X1/fw*2-1, 1-q.Y1/fh*2
 	x2, y2 := q.X2/fw*2-1, 1-q.Y2/fh*2
 	r, g, b, a := col[0], col[1], col[2], col[3]
-	limit := 6 * glyphVertexFloats * maxQueuedQuads
+	limit := verticesPerGlyph * glyphVertexFloats * maxQueuedQuads
 	if p.drawInstances != nil {
 		limit = unitQuadFloats + instanceFloats*maxQueuedQuads
 	}
@@ -340,12 +342,12 @@ func (p *painter) reuseQuad(q paint.GlyphQuad, col [4]float32, x1, y1, x2, y2 fl
 			p.glyphPending = p.glyphPending[:end]
 			return true
 		}
-	} else if end := n + 6*glyphVertexFloats; end <= p.glyphUploaded {
+	} else if end := n + verticesPerGlyph*glyphVertexFloats; end <= p.glyphUploaded {
 		// The first triangle contains every independent component.
 		v := p.glyphPending[n:end]
 		second, third := v[glyphVertexFloats:], v[2*glyphVertexFloats:]
 		if v[0] == x1 && v[1] == y1 && v[2] == q.U1 && v[3] == q.V1 &&
-			v[4] == r && v[5] == g && v[6] == b && v[7] == a &&
+			v[4] == r && v[5] == g && v[glyphVertexFloats-2] == b && v[glyphVertexFloats-1] == a &&
 			second[0] == x2 && second[2] == q.U2 && third[1] == y2 && third[3] == q.V2 {
 			p.glyphPending = p.glyphPending[:end]
 			return true

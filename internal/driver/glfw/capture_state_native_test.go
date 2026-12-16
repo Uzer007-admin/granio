@@ -58,14 +58,14 @@ func TestNativeCaptureRestoresPackAndFramebufferState(t *testing.T) {
 	picture := canvas.NewImageFromImage(pixels)
 	w.SetContent(picture)
 	w.Resize(granio.NewSize(83, 61))
-	runOnMain(func() { w.window.Show() })
+	runOnMain(func() { w.Show() })
 	ensureCanvasSize(t, w, granio.NewSize(83, 61))
 	var actual image.Image
 	var failure error
 	var before, after [16]int32
 	var glError uint32
 	runOnMain(func() {
-		w.window.RunWithContext(func() {
+		w.RunWithContext(func() {
 			ctx, api, err := loadCaptureTestAPI()
 			if err != nil {
 				failure = err
@@ -131,7 +131,7 @@ func TestNativeCaptureRestoresPackAndFramebufferState(t *testing.T) {
 					api.GetIntegerv(0x0CF3, &state[14])
 					api.GetIntegerv(0x0CF4, &state[15])
 				}
-				return
+				return state
 			}
 			failure = device.RenderTarget(material.Target{Handle: handle, Width: 17, Height: 11}, func() error {
 				api.Viewport(4, 5, 13, 7)
@@ -175,8 +175,8 @@ func TestNativeCaptureHiddenFirstFrameAndWorker(t *testing.T) {
 	require.Less(t, b, uint32(0xff))
 }
 
-func (w *safeWindow) glCanvasCaptureForTest() (image.Image, error) {
-	return w.window.canvas.CaptureWithError()
+func (s *safeWindow) glCanvasCaptureForTest() (image.Image, error) {
+	return s.canvas.CaptureWithError()
 }
 
 func TestNativeCaptureAlphaAndClosedSurface(t *testing.T) {
@@ -187,7 +187,7 @@ func TestNativeCaptureAlphaAndClosedSurface(t *testing.T) {
 	w.Resize(granio.NewSize(80, 60))
 	var supported bool
 	runOnMain(func() {
-		w.window.RunWithContext(func() {
+		w.RunWithContext(func() {
 			supported = w.canvas.Painter().(interface {
 				SetWindowSurface(paintergl.WindowSurfaceMode) bool
 			}).SetWindowSurface(paintergl.WindowSurfaceBackdrop)

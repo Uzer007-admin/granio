@@ -322,39 +322,6 @@ func (t *treeBase) appendItem(i DataItem, id, parent string) {
 	t.ids[parent] = append(ids, id)
 }
 
-func (t *treeBase) deleteItem(id, parent string) {
-	delete(t.items, id)
-
-	ids, ok := t.ids[parent]
-	if !ok {
-		return
-	}
-
-	off := -1
-	for i, id2 := range ids {
-		if id2 == id {
-			off = i
-			break
-		}
-	}
-	if off == -1 {
-		return
-	}
-	t.ids[parent] = append(ids[:off], ids[off+1:]...)
-}
-
-func parentIDFor(id string, ids map[string][]string) string {
-	for parent, list := range ids {
-		for _, child := range list {
-			if child == id {
-				return parent
-			}
-		}
-	}
-
-	return ""
-}
-
 func newBoundTree[T any](v *map[string]T, comparator func(T, T) bool) *boundTree[T] {
 	val := v
 	if val == nil {

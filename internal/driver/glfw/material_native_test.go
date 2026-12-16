@@ -26,7 +26,7 @@ func TestNativeCanvasAndPopupMaterials(t *testing.T) {
 	w := createWindowWithResizeCallback("Canvas material integration")
 	defer w.Close()
 	base := canvas.NewRasterWithPixels(func(x, y, width, height int) color.Color {
-		return color.NRGBA{R: uint8(x * 251 / max(1, width)), G: uint8(y * 239 / max(1, height)), B: 31, A: 255}
+		return color.NRGBA{R: uint8((x * 251 / max(1, width)) & 0xff), G: uint8((y * 239 / max(1, height)) & 0xff), B: 31, A: 255}
 	})
 	m := canvas.NewMaterial(color.NRGBA{R: 200, G: 10, B: 20, A: 255})
 	m.BlurRadius = 0
@@ -36,7 +36,7 @@ func TestNativeCanvasAndPopupMaterials(t *testing.T) {
 	m.SoftwareBlur = true
 	var reference, filtered image.Image
 	var stats map[string]uint64
-	runOnMain(func() { w.window.SetContent(base); w.window.Resize(granio.NewSize(360, 240)); w.window.Show() })
+	runOnMain(func() { w.window.SetContent(base); w.window.Resize(granio.NewSize(360, 240)); w.Show() })
 	require.Eventually(t, func() bool {
 		ready := false
 		runOnMain(func() { ready = w.canvas.Size().Width > 300 && w.canvas.Size().Height > 200 })
@@ -107,7 +107,7 @@ func TestNativeLiveMaterialUpdatesAndKeepsParentClip(t *testing.T) {
 		w.window.SetPadded(false)
 		w.window.SetContent(container.NewWithoutLayout(base, source, clip))
 		w.window.Resize(granio.NewSize(250, 180))
-		w.window.Show()
+		w.Show()
 		before = w.canvas.Capture()
 		m.Downsample = 4
 		m.Refresh()
@@ -154,7 +154,7 @@ func TestNativeMaterialOptics(t *testing.T) {
 		w.window.SetPadded(false)
 		w.window.SetContent(container.NewWithoutLayout(base, foreground, m))
 		w.window.Resize(granio.NewSize(240, 150))
-		w.window.Show()
+		w.Show()
 	})
 	ensureCanvasSize(t, w, granio.NewSize(240, 150))
 	capture := func(transparency, blur float32) *image.NRGBA {
@@ -225,7 +225,7 @@ func TestNativeMaterialShortProfile(t *testing.T) {
 		w.window.SetPadded(false)
 		w.window.SetContent(container.NewWithoutLayout(base, source, m))
 		w.window.Resize(granio.NewSize(480, 320))
-		w.window.Show()
+		w.Show()
 		w.canvas.Capture()
 		pipeline, _ = w.canvas.Painter().(interface{ MaterialStatistics() map[string]uint64 })
 	})
@@ -238,7 +238,7 @@ func TestNativeMaterialShortProfile(t *testing.T) {
 		if pipeline != nil {
 			runOnMain(func() { stats = pipeline.MaterialStatistics() })
 		}
-		return
+		return stats
 	}
 	p95 := func(samples []time.Duration) time.Duration {
 		slices.Sort(samples)
@@ -256,7 +256,7 @@ func TestNativeMaterialShortProfile(t *testing.T) {
 			})
 			capturesBefore := statistics()["captures"]
 			var before, after runtime.MemStats
-			runtime.GC()
+			runtime.GC() //nolint:revive // Начинаем замер памяти с одинакового состояния кучи.
 			runtime.ReadMemStats(&before)
 			var queued, frame [40]time.Duration
 			for i := range queued {

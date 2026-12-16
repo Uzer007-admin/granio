@@ -23,7 +23,7 @@ func TestNativeFrameRates(t *testing.T) {
 		time.Sleep(400 * time.Millisecond)
 		d.StopAnimation(animation)
 		// A 60Hz loop cannot meet this count; allow scheduling variation under race.
-		require.GreaterOrEqual(t, ticks.Load(), int32(rate*3/10), "requested %dHz", rate)
+		require.GreaterOrEqual(t, int(ticks.Load()), rate*3/10, "requested %dHz", rate)
 		t.Logf("target=%dHz observed=%d animation ticks in 400ms", rate, ticks.Load())
 	}
 	require.Error(t, d.SetFrameRate(-1))

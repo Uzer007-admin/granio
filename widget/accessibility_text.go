@@ -7,6 +7,12 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	initialRangeCapacity = 32
+	maxRangeRectangles   = 4096
+)
+
+// AccessibilityScrollTextRange прокручивает поле к указанному диапазону текста.
 func (e *Entry) AccessibilityScrollTextRange(start, end int, alignTop bool) bool {
 	if e.Password || start < 0 || end < start || end > utf8.RuneCountInString(e.Text) {
 		return false
@@ -40,6 +46,7 @@ func (e *Entry) AccessibilityScrollTextRange(start, end int, alignTop bool) bool
 	return true
 }
 
+// AccessibilityTextRectangles возвращает области строк для диапазона текста.
 func (e *Entry) AccessibilityTextRectangles(start, end int) []granio.AccessibleTextRectangle {
 	if e.Password {
 		return nil
@@ -56,8 +63,8 @@ func (e *Entry) AccessibilityTextRectangles(start, end int) []granio.AccessibleT
 	}
 	first, firstCol := e.rowColFromTextPos(start)
 	last, lastCol := e.rowColFromTextPos(end)
-	result := make([]granio.AccessibleTextRectangle, 0, min(32, last-first+1))
-	for row := first; row <= last && len(result) < 4096; row++ {
+	result := make([]granio.AccessibleTextRectangle, 0, min(initialRangeCapacity, last-first+1))
+	for row := first; row <= last && len(result) < maxRangeRectangles; row++ {
 		a, b := 0, provider.rowLength(row)
 		if row == first {
 			a = firstCol
@@ -85,6 +92,7 @@ func (e *Entry) AccessibilityTextRectangles(start, end int) []granio.AccessibleT
 	return result
 }
 
+// AccessibilityTextOffsetAtPosition находит смещение в тексте по координатам.
 func (e *Entry) AccessibilityTextOffsetAtPosition(position granio.Position) int {
 	if e.Password {
 		return 0

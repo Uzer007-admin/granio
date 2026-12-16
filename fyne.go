@@ -1,4 +1,4 @@
-// Package fyne describes the objects and components available to any Fyne app.
+// Package granio определяет основные интерфейсы и компоненты приложений Granio.
 // These can all be created, manipulated and tested without rendering (for speed).
 // Your main package should use the app package to create an application with
 // a default driver that will render your UI.

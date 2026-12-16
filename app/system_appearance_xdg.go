@@ -14,6 +14,11 @@ import (
 	internalapp "github.com/Uzer007-admin/granio/v3/internal/app"
 )
 
+const (
+	appearanceWatchInterval = 500
+	appearanceStartTimeout  = 600
+)
+
 func portalAppearance(snapshot portal.AppearanceSnapshot) granio.SystemAppearance {
 	result := granio.SystemAppearance{Generation: snapshot.Generation, Available: snapshot.Available}
 	if snapshot.Err != nil {
@@ -23,12 +28,21 @@ func portalAppearance(snapshot portal.AppearanceSnapshot) granio.SystemAppearanc
 		return result
 	}
 	a := snapshot.Appearance
-	result.ColorScheme = granio.SystemPreference[granio.SystemColorScheme]{Value: granio.SystemColorScheme(a.ColorScheme.Value), Available: a.ColorScheme.Available}
+	if a.ColorScheme.Available {
+		switch a.ColorScheme.Value {
+		case portal.NoColorPreference:
+			result.ColorScheme.Available = true
+		case portal.PreferDark:
+			result.ColorScheme = granio.SystemPreference[granio.SystemColorScheme]{Value: granio.SystemColorDark, Available: true}
+		case portal.PreferLight:
+			result.ColorScheme = granio.SystemPreference[granio.SystemColorScheme]{Value: granio.SystemColorLight, Available: true}
+		}
+	}
 	result.HighContrast = granio.SystemPreference[bool]{Value: a.HighContrast.Value, Available: a.HighContrast.Available}
 	result.ReducedMotion = granio.SystemPreference[bool]{Value: a.ReducedMotion.Value, Available: a.ReducedMotion.Available}
 	if a.Accent.Available {
-		byteValue := func(v float64) uint8 { return uint8(math.Round(min(1, max(0, v)) * 255)) }
-		result.Accent = granio.SystemPreference[color.NRGBA]{Value: color.NRGBA{R: byteValue(a.Accent.Value.Red), G: byteValue(a.Accent.Value.Green), B: byteValue(a.Accent.Value.Blue), A: 255}, Available: true}
+		byteValue := func(v float64) uint8 { return uint8(math.Round(min(1, max(0, v)) * 0xff)) }
+		result.Accent = granio.SystemPreference[color.NRGBA]{Value: color.NRGBA{R: byteValue(a.Accent.Value.Red), G: byteValue(a.Accent.Value.Green), B: byteValue(a.Accent.Value.Blue), A: 0xff}, Available: true}
 	}
 	desktop := a.Desktop
 	if desktop.Name.Available || desktop.WidgetStyle.Available || desktop.Font.Available || desktop.IconTheme.Available {
@@ -88,7 +102,7 @@ func (s *settings) startSystemAppearance() {
 			return
 		}
 		defer conn.Close()
-		watcher, err := portal.WatchAppearance(ctx, conn, portal.WatchOptions{ReadTimeout: 500 * time.Millisecond, IncludeDesktopSettings: true})
+		watcher, err := portal.WatchAppearance(ctx, conn, portal.WatchOptions{ReadTimeout: appearanceWatchInterval * time.Millisecond, IncludeDesktopSettings: true})
 		if err != nil {
 			publish(granio.SystemAppearance{Generation: 1, UnavailableReason: err.Error()})
 			return
@@ -117,7 +131,7 @@ func (s *settings) startSystemAppearance() {
 	}()
 	// A complete initial read (or explicit unavailable value) precedes Show.
 	// A stalled portal cannot hold the application's startup indefinitely.
-	timer := time.NewTimer(600 * time.Millisecond)
+	timer := time.NewTimer(appearanceStartTimeout * time.Millisecond)
 	defer timer.Stop()
 	select {
 	case snapshot := <-initial:

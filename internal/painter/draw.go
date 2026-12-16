@@ -14,6 +14,11 @@ import (
 )
 
 const (
+	halfTurnDegrees = 180.0
+	angleEpsilon    = 1e-6
+)
+
+const (
 	quarterCircleControl            = 1 - 0.55228
 	ArbitraryPolygonVerticesMaximum = 16
 )
@@ -84,7 +89,7 @@ func DrawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, vectorPad float32, s
 	if polygon.StrokeColor != nil && polygon.StrokeWidth > 0 {
 		dasher := rasterx.NewDasher(width, height, scanner)
 		dasher.SetColor(polygon.StrokeColor)
-		dasher.SetStroke(fixed.Int26_6(float64(scale(polygon.StrokeWidth))*64), 0, nil, nil, nil, 0, nil, 0)
+		dasher.SetStroke(fixed.Int26_6(float64(scale(polygon.StrokeWidth))*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 		drawArbitraryPolygonUsingAdder(xScaled, yScaled, cornerRadiiScaled, dasher)
 		dasher.Draw()
 	}
@@ -115,8 +120,8 @@ func DrawArc(arc *canvas.Arc, vectorPad float32, scale func(float32) float32) *i
 	startAngle, endAngle := NormalizeArcAngles(arc.StartAngle, arc.EndAngle)
 
 	// convert to radians
-	startRad := float64(startAngle * math.Pi / 180.0)
-	endRad := float64(endAngle * math.Pi / 180.0)
+	startRad := float64(startAngle * math.Pi / halfTurnDegrees)
+	endRad := float64(endAngle * math.Pi / halfTurnDegrees)
 	sweep := endRad - startRad
 	if sweep == 0 {
 		// nothing to draw
@@ -145,7 +150,7 @@ func DrawArc(arc *canvas.Arc, vectorPad float32, scale func(float32) float32) *i
 	if arc.StrokeColor != nil && stroke > 0 {
 		dasher := rasterx.NewDasher(width, height, scanner)
 		dasher.SetColor(arc.StrokeColor)
-		dasher.SetStroke(fixed.Int26_6(stroke*64), 0, nil, nil, nil, 0, nil, 0)
+		dasher.SetStroke(fixed.Int26_6(stroke*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 		// rasterx.AddArc is not used because it does not support rounded corners
 		drawRoundArcUsingAdder(centerX, centerY, float64(outerRadius), float64(innerRadius), startRad, sweep, float64(cornerRadius), dasher)
 		dasher.Draw()
@@ -171,7 +176,7 @@ func DrawBezierCurve(bezierCurve *canvas.BezierCurve, vectorPad float32, scale f
 	scanner := vectorScanner(raw)
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(col)
-	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
+	dasher.SetStroke(fixed.Int26_6(float64(stroke)*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 
 	p1, p2, cp := NormalizeBezierCurvePoints(bezierCurve.StartPoint, bezierCurve.EndPoint, bezierCurve.ControlPoints, size, 0)
 	dasher.Start(rasterx.ToFixedP(float64(scale(p1.X+vectorPad)), float64(scale(p1.Y+vectorPad))))
@@ -213,7 +218,7 @@ func DrawCircle(circle *canvas.Circle, vectorPad float32, scale func(float32) fl
 
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(circle.StrokeColor)
-	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
+	dasher.SetStroke(fixed.Int26_6(float64(stroke)*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 	rasterx.AddCircle(float64(width/2), float64(height/2), float64(scale(radius)), dasher)
 	dasher.Draw()
 
@@ -237,7 +242,7 @@ func DrawLine(line *canvas.Line, vectorPad float32, scale func(float32) float32)
 	scanner := vectorScanner(raw)
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(col)
-	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
+	dasher.SetStroke(fixed.Int26_6(float64(stroke)*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 	position := line.Position()
 	p1x, p1y := scale(line.Position1.X-position.X+vectorPad), scale(line.Position1.Y-position.Y+vectorPad)
 	p2x, p2y := scale(line.Position2.X-position.X+vectorPad), scale(line.Position2.Y-position.Y+vectorPad)
@@ -287,7 +292,7 @@ func DrawPolygon(polygon *canvas.RegularPolygon, vectorPad float32, scale func(f
 	if polygon.StrokeColor != nil && polygon.StrokeWidth > 0 {
 		dasher := rasterx.NewDasher(width, height, scanner)
 		dasher.SetColor(polygon.StrokeColor)
-		dasher.SetStroke(fixed.Int26_6(float64(scale(polygon.StrokeWidth))*64), 0, nil, nil, nil, 0, nil, 0)
+		dasher.SetStroke(fixed.Int26_6(float64(scale(polygon.StrokeWidth))*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 		drawRegularPolygonUsingAdder(float64(width/2), float64(height/2), float64(outerRadius), float64(cornerRadius), float64(angle), sides, dasher)
 		dasher.Draw()
 	}
@@ -353,7 +358,7 @@ func GetMaximumCornerRadii(points []granio.Position, radii []float32) []float32 
 
 		angle := calculateInteriorAngle(prev, curr, next)
 		// distance from vertex to the tangent point of the arc
-		segments[i] = float64(radii[i]) / math.Tan(angle/2.0)
+		segments[i] = float64(radii[i]) / math.Tan(angle/2)
 	}
 
 	// calculate scaling factor for each edge
@@ -681,7 +686,7 @@ func drawOblong(fill, strokeCol color.Color, strokeWidth, topRightRadius, topLef
 	if strokeCol != nil && strokeWidth > 0 {
 		dasher := rasterx.NewDasher(width, height, scanner)
 		dasher.SetColor(strokeCol)
-		dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
+		dasher.SetStroke(fixed.Int26_6(float64(stroke)*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 		rTL, rTR, rBR, rBL := scale(topLeftRadius), scale(topRightRadius), scale(bottomRightRadius), scale(bottomLeftRadius)
 		c := quarterCircleControl * rTL
 		if c != 0 {
@@ -736,7 +741,7 @@ func DrawEllipse(ellipse *canvas.Ellipse, vectorPad float32, scale func(float32)
 
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(ellipse.StrokeColor)
-	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
+	dasher.SetStroke(fixed.Int26_6(float64(stroke)*subpixelUnits), 0, nil, nil, nil, 0, nil, 0)
 	rasterx.AddEllipse(float64(width/2), float64(height/2), float64(scale(radiusX)), float64(scale(radiusY)), 0, dasher)
 	dasher.Draw()
 
@@ -872,7 +877,7 @@ func drawRoundArcUsingAdder(cx, cy, outer, inner, start, sweep, cr float64, adde
 		if sweep == 0 || r == 0 {
 			return
 		}
-		segCount := int(math.Ceil(math.Abs(sweep) / (math.Pi / 2.0)))
+		segCount := int(math.Ceil(math.Abs(sweep) / (math.Pi / 2)))
 		da := sweep / float64(segCount)
 
 		for i := 0; i < segCount; i++ {
@@ -959,12 +964,12 @@ func drawRoundArcUsingAdder(cx, cy, outer, inner, start, sweep, cr float64, adde
 	}
 
 	// ensure the trim does not exceed half the sweep
-	thetaOut = math.Min(thetaOut, absSweep/2.0-1e-6)
+	thetaOut = math.Min(thetaOut, absSweep/2-angleEpsilon)
 	if thetaOut < 0 {
 		thetaOut = 0
 	}
 	if inner > 0 {
-		thetaIn = math.Min(thetaIn, absSweep/2.0-1e-6)
+		thetaIn = math.Min(thetaIn, absSweep/2-angleEpsilon)
 		if thetaIn < 0 {
 			thetaIn = 0
 		}

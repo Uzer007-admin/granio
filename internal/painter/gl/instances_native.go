@@ -39,8 +39,9 @@ import (
 // from another window or require them when loading the GL 2.1 / ES 2 API.
 func (p *painter) prepareInstances(version string) {
 	api, major, minor, err := capabilities.ParseVersion(version)
-	if err != nil || !(api == capabilities.OpenGL && (major > 3 || major == 3 && minor >= 3) ||
-		api == capabilities.OpenGLES && major >= 3) {
+	supported := api == capabilities.OpenGL && (major > 3 || major == 3 && minor >= 3) ||
+		api == capabilities.OpenGLES && major >= 3
+	if err != nil || !supported {
 		return
 	}
 	divisor := uintptr(glfw.GetProcAddress("glVertexAttribDivisor"))

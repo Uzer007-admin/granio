@@ -27,14 +27,14 @@ func NewThemedMaterial(th granio.Theme, role granio.SurfaceRole, variant granio.
 	style := provider.MaterialStyle(role, variant)
 	m.BlurRadius, m.CornerRadius, m.Noise = style.BlurRadius, style.CornerRadius, style.Noise
 	if style.Tint != nil {
-		m.Tint = color.NRGBAModel.Convert(style.Tint).(color.NRGBA)
+		m.Tint, _ = color.NRGBAModel.Convert(style.Tint).(color.NRGBA)
 	}
 	opacity := style.TintOpacity
 	invalidOpacity := math.IsNaN(float64(opacity)) || math.IsInf(float64(opacity), 0) || opacity < 0 || opacity > 1
 	if invalidOpacity {
 		opacity = 1
 	}
-	m.Tint.A = uint8(opacity * 255)
+	m.Tint.A = uint8(opacity * 0xff)
 	m.Enabled = !style.Opaque && !invalidOpacity
 	if style.Fallback != nil {
 		m.Fallback = style.Fallback

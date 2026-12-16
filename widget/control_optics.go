@@ -29,7 +29,7 @@ func controlOptics(th granio.Theme, kind granio.ComponentKind, variant granio.Th
 		}
 		return fill, false
 	}
-	c := color.NRGBAModel.Convert(fill).(color.NRGBA)
+	c, _ := color.NRGBAModel.Convert(fill).(color.NRGBA)
 	if radius > 0 && c.A > 0 {
 		if *filter == nil {
 			m := canvas.NewMaterial(color.Transparent)

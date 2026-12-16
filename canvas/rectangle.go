@@ -63,12 +63,12 @@ type Rectangle struct {
 // SetCornerRadii overrides all four corner radii. A nil value restores the
 // legacy CornerRadius and per-corner fields. The input is copied.
 func (r *Rectangle) SetCornerRadii(corners *granio.CornerRadii) {
-	if r.setCornerRadii(corners) {
+	if r.applyCornerRadii(corners) {
 		repaint(r)
 	}
 }
 
-func (r *Rectangle) setCornerRadii(corners *granio.CornerRadii) bool {
+func (r *Rectangle) applyCornerRadii(corners *granio.CornerRadii) bool {
 	if corners == nil {
 		changed := r.hasCorners
 		r.hasCorners, r.corners = false, granio.CornerRadii{}

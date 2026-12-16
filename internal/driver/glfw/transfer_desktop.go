@@ -4,7 +4,6 @@ package glfw
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
@@ -12,13 +11,11 @@ import (
 
 var _ desktop.DataDropWindow = (*window)(nil)
 
-func queueNativeDrop(fn func()) { runOnMainWithWait(fn, false) }
-
 func (w *window) SetOnDataDropped(formats []string, callback func(granio.Position, map[string][]byte)) error {
 	if callback != nil && !nativeDataDropSupported() {
 		return desktop.ErrDataDropUnsupported
 	}
-	if len(formats) > 128 {
+	if len(formats) > maxTransferFormats {
 		return errors.New("drop target has more than 128 MIME types")
 	}
 	for _, format := range formats {
@@ -32,9 +29,4 @@ func (w *window) SetOnDataDropped(formats []string, callback func(granio.Positio
 	formats = append([]string(nil), formats...)
 	w.runOnMainWhenCreated(func() { w.onDataDropped, w.dropFormats = callback, formats; w.updateDataDrop() })
 	return nil
-}
-func (w *window) deliverDataDrop(position granio.Position, format string, data []byte) {
-	if w.onDataDropped != nil && !w.closing && slices.Contains(w.dropFormats, format) {
-		w.onDataDropped(position, map[string][]byte{format: data})
-	}
 }

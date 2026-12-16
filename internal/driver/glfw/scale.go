@@ -10,6 +10,10 @@ import (
 )
 
 const (
+	scalePrecision = 10.0
+)
+
+const (
 	baselineDPI = 120.0
 	maxDPI      = 1000
 	minDPI      = 10
@@ -63,8 +67,8 @@ func calculateScaleWithPolicy(policy desktop.ScalePolicy, user, system, detected
 	}
 	// A tiny positive preference must not become a zero divisor in pixel/DIP
 	// conversions. Multiply in float64 so valid float32 scales cannot overflow.
-	rounded := float32(math.Round(float64(raw)*10.0) / 10.0)
-	return max(0.1, rounded)
+	rounded := float32(math.Round(float64(raw)*scalePrecision) / scalePrecision)
+	return max(1/scalePrecision, rounded)
 }
 
 func userScale() float32 {

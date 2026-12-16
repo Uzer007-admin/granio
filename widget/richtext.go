@@ -22,6 +22,10 @@ import (
 )
 
 const (
+	fixedPointScale = 1 << 6
+)
+
+const (
 	averageChar  = "M"
 	ellipsisChar = "…"
 	passwordChar = "•"
@@ -1625,7 +1629,7 @@ func findSpaceIndex(text []rune, curIndex int) int {
 }
 
 func float32ToFixed266(f float32) fixed.Int26_6 {
-	return fixed.Int26_6(float64(f) * (1 << 6))
+	return fixed.Int26_6(float64(f) * fixedPointScale)
 }
 
 // lineBounds accepts a slice of Segments, a wrapping mode, a maximum size available to display and a function to

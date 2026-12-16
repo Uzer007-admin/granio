@@ -9,7 +9,7 @@ import (
 )
 
 func windowVisualAlphaFormat() bool { return false }
-func (w *window) applyNativeWindowBackdrop(o desktop.VisualOptions, _ uint64, caps *desktop.VisualCapabilities) (desktop.VisualFallbackReason, bool, uint32) {
+func (*window) applyNativeWindowBackdrop(o desktop.VisualOptions, _ uint64, caps *desktop.VisualCapabilities) (desktop.VisualFallbackReason, bool, uint32) {
 	caps.OSKnown = true
 	caps.OSBackdrops = 1 << desktop.BackdropOpaque
 	if o.Backdrop == desktop.BackdropOpaque {
@@ -18,4 +18,4 @@ func (w *window) applyNativeWindowBackdrop(o desktop.VisualOptions, _ uint64, ca
 	return desktop.VisualUnsupportedOS, false, 0
 }
 func (*window) clearNativeWindowBackdrop() (uint32, error) { return 0, nil }
-func (*window) refreshVisualPolicy() time.Time             { return time.Time{} }
+func (w *window) refreshVisualPolicy() time.Time           { return w.visuals.policyNext }

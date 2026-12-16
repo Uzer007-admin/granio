@@ -38,7 +38,7 @@ func newIcondirentry() icondirentry {
 	var ide icondirentry
 	ide.colorPlanes = 1   // windows is supposed to not mind 0 or 1, but other icon files seem to have 1 here
 	ide.bitsPerPixel = 32 // can be 24 for bitmap or 24/32 for png. Set to 32 for now
-	ide.offset = 22       //6 icondir + 16 icondirentry, next image will be this image size + 16 icondirentry, etc
+	ide.offset = 22       // 6 icondir + 16 icondirentry, next image will be this image size + 16 icondirentry, etc
 	return ide
 }
 

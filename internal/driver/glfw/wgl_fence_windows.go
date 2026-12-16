@@ -50,14 +50,21 @@ func (p *wglDXGIPresenter) loadFrameFenceAPI(adapter *graphicsCOM) *frameFenceAP
 		out  *uintptr
 	}{
 		{"glGetUnsignedBytevEXT", &getBytes},
-		{"glGenTextures", &a.genTextures}, {"glDeleteTextures", &a.deleteTextures},
-		{"glBindTexture", &a.bindTexture}, {"glFramebufferTexture2D", &a.framebufferTexture},
-		{"glCreateMemoryObjectsEXT", &a.createMemory}, {"glDeleteMemoryObjectsEXT", &a.deleteMemory},
-		{"glMemoryObjectParameterivEXT", &a.memoryParameter}, {"glImportMemoryWin32HandleEXT", &a.importMemory},
+		{"glGenTextures", &a.genTextures},
+		{"glDeleteTextures", &a.deleteTextures},
+		{"glBindTexture", &a.bindTexture},
+		{"glFramebufferTexture2D", &a.framebufferTexture},
+		{"glCreateMemoryObjectsEXT", &a.createMemory},
+		{"glDeleteMemoryObjectsEXT", &a.deleteMemory},
+		{"glMemoryObjectParameterivEXT", &a.memoryParameter},
+		{"glImportMemoryWin32HandleEXT", &a.importMemory},
 		{"glTexStorageMem2DEXT", &a.storage},
-		{"glGenSemaphoresEXT", &a.genSemaphores}, {"glDeleteSemaphoresEXT", &a.deleteSemaphores},
-		{"glImportSemaphoreWin32HandleEXT", &a.importSemaphore}, {"glSemaphoreParameterui64vEXT", &a.setValue},
-		{"glWaitSemaphoreEXT", &a.wait}, {"glSignalSemaphoreEXT", &a.signal},
+		{"glGenSemaphoresEXT", &a.genSemaphores},
+		{"glDeleteSemaphoresEXT", &a.deleteSemaphores},
+		{"glImportSemaphoreWin32HandleEXT", &a.importSemaphore},
+		{"glSemaphoreParameterui64vEXT", &a.setValue},
+		{"glWaitSemaphoreEXT", &a.wait},
+		{"glSignalSemaphoreEXT", &a.signal},
 	} {
 		addr := uintptr(glfw.GetProcAddress(entry.name))
 		if addr <= 3 || addr == ^uintptr(0) {

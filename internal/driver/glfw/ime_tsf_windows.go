@@ -21,6 +21,7 @@ func windowsRealJapaneseStep() int { return int(C.FyneRealJapaneseStep()) }
 func windowsRealJapaneseOpen(hwnd uintptr) int64 {
 	return int64(C.FyneTSFOpenForTest(C.uintptr_t(hwnd)))
 }
+
 func windowsRealJapaneseBegin(hwnd uintptr) int64 {
 	return int64(C.FyneRealJapaneseBegin(C.uintptr_t(hwnd)))
 }
@@ -84,7 +85,8 @@ func (state *winIME) updateTSF(hwnd uintptr, input desktop.TextInput) {
 //
 //export goWinTSFEdit
 func goWinTSFEdit(hwnd C.uintptr_t, kind C.int, original *C.ushort, originalLength C.int,
-	text *C.ushort, length, start, end, cursor C.int) {
+	text *C.ushort, length, start, end, cursor C.int,
+) {
 	stored, ok := imeWindows.Load(uintptr(hwnd))
 	if !ok || originalLength < 0 || originalLength > 1<<19 || length < 0 || length > 1<<19 {
 		return
@@ -206,6 +208,7 @@ func goWinTSFPoint(hwnd C.uintptr_t, x, y C.int) C.int {
 	offset := min(max(0, geometry.AccessibilityTextOffsetAtPosition(pos)), len(text))
 	return C.int(len(utf16.Encode(text[:offset])))
 }
+
 func windowsTSFEditContractTest(hwnd uintptr) bool {
 	return C.FyneTSFEditContractTest(C.uintptr_t(hwnd)) != 0
 }

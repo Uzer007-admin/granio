@@ -8,6 +8,10 @@ import (
 	paint "github.com/Uzer007-admin/granio/v3/internal/painter"
 )
 
+const (
+	sparseUploadThreshold = 256 << 10
+)
+
 type pixelRows struct {
 	pix      []byte
 	stride   int
@@ -24,13 +28,13 @@ func sourceRows(img image.Image) pixelRows {
 	return pixelRows{}
 }
 
-func (s pixelRows) copyTo(dst []byte, row, height int) {
-	if s.stride == row {
-		copy(dst, s.pix[:row*height])
+func (src pixelRows) copyTo(dst []byte, row, height int) {
+	if src.stride == row {
+		copy(dst, src.pix[:row*height])
 		return
 	}
 	for y := range height {
-		copy(dst[y*row:][:row], s.pix[y*s.stride:][:row])
+		copy(dst[y*row:][:row], src.pix[y*src.stride:][:row])
 	}
 }
 
@@ -90,14 +94,14 @@ func (u *textureUpload) uploadBands(ctx context, src pixelRows, w, h, rows int) 
 	}
 }
 
-func (s pixelRows) pack(dst []byte, w, h int) {
-	if !s.straight {
-		s.copyTo(dst, 4*w, h)
+func (src pixelRows) pack(dst []byte, w, h int) {
+	if !src.straight {
+		src.copyTo(dst, 4*w, h)
 		return
 	}
 	rect := image.Rect(0, 0, w, h)
 	paint.PremultiplyNRGBA(&image.RGBA{Pix: dst, Stride: w * 4, Rect: rect},
-		&image.NRGBA{Pix: s.pix, Stride: s.stride, Rect: rect})
+		&image.NRGBA{Pix: src.pix, Stride: src.stride, Rect: rect})
 }
 
 // Compare the original bytes, even when a generator edits the same image in
@@ -129,7 +133,7 @@ func (u *textureUpload) updateRows(ctx context, src pixelRows, w, h int, known b
 		// With widely separated edits, two or three short transfers
 		// can be cheaper than one large one. The middle row only
 		// gates a full byte comparison, never a skipped upload.
-		if (bottom-top)*row >= 256<<10 && matches((top+bottom)/2) && src.sendChanges(ctx, mirror, w, h) {
+		if (bottom-top)*row >= sparseUploadThreshold && matches((top+bottom)/2) && src.sendChanges(ctx, mirror, w, h) {
 			return
 		}
 	}

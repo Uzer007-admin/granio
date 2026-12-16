@@ -6,8 +6,14 @@ import (
 	"github.com/Uzer007-admin/granio/v3/canvas"
 )
 
-const MaxSoftwareBlurPixels = 384000
-const maxSoftwareBlurDimension = 8192
+const (
+	lowestBlurQuality = 8
+)
+
+const (
+	MaxSoftwareBlurPixels    = 384000
+	maxSoftwareBlurDimension = 8192
+)
 
 // SoftwareBlurBudget controls one software blur per painted frame.
 type SoftwareBlurBudget struct {
@@ -41,7 +47,7 @@ func (b *SoftwareBlurBudget) End(elapsed time.Duration) {
 	if b.slow == 3 {
 		b.slow = 0
 		if b.quality == 4 {
-			b.quality = 8
+			b.quality = lowestBlurQuality
 		} else {
 			b.quality = 0
 		}

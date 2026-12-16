@@ -21,7 +21,7 @@ type bindingCounter struct {
 
 type shaderCounter struct {
 	bindingCounter
-	vertex, fragment, links int
+	vertex, fragment, links uint32
 	deletedShaders          []Shader
 	deletedPrograms         []Program
 	reject                  Shader
@@ -30,12 +30,14 @@ type shaderCounter struct {
 
 func (c *shaderCounter) DeleteShader(s Shader)   { c.deletedShaders = append(c.deletedShaders, s) }
 func (c *shaderCounter) DeleteProgram(p Program) { c.deletedPrograms = append(c.deletedPrograms, p) }
+
 func (c *shaderCounter) GetShaderi(s Shader, _ uint32) int {
 	if s == c.reject {
 		return glFalse
 	}
 	return 1
 }
+
 func (c *shaderCounter) GetProgrami(Program, uint32) int {
 	if c.badLink {
 		return glFalse
@@ -74,7 +76,7 @@ func TestShaderFailuresReleasePrivateResources(t *testing.T) {
 	require.Equal(t, []Program{1}, ctx.deletedPrograms)
 	ctx.badLink = false
 	p.builtin(builtinRectangle)
-	require.Equal(t, 1, ctx.vertex)
+	require.Equal(t, uint32(1), ctx.vertex)
 	require.Equal(t, []Shader{2, 3, 4}, ctx.deletedShaders)
 	ctx.reject = 6
 	_, err = p.createProgram(nil, nil)
@@ -84,12 +86,13 @@ func TestShaderFailuresReleasePrivateResources(t *testing.T) {
 
 type samplerCounter struct {
 	shaderCounter
-	created       int
+	created       uint32
 	deleted       []Texture
 	active, bound int
 }
 
-func (c *samplerCounter) CreateTexture() Texture                                  { c.created++; return Texture(c.created) }
+func (c *samplerCounter) CreateTexture() Texture { c.created++; return Texture(c.created) }
+
 func (c *samplerCounter) DeleteTexture(tex Texture)                               { c.deleted = append(c.deleted, tex) }
 func (c *samplerCounter) ActiveTexture(uint32)                                    { c.active++ }
 func (c *samplerCounter) BindTexture(uint32, Texture)                             { c.bound++ }
@@ -104,8 +107,8 @@ type glyphUploadCounter struct {
 	data           []float32
 }
 
-func (c *glyphUploadCounter) GetAttribLocation(Program, string) Attribute { return 1 }
-func (c *glyphUploadCounter) DrawArrays(uint32, int, int)                 { c.draws++ }
+func (*glyphUploadCounter) GetAttribLocation(Program, string) Attribute { return 1 }
+func (c *glyphUploadCounter) DrawArrays(uint32, int, int)               { c.draws++ }
 func (c *glyphUploadCounter) BufferData(_ uint32, data []float32, _ uint32) {
 	c.uploads++
 	c.data = append(c.data[:0], data...)
@@ -189,12 +192,12 @@ type rasterCounter struct {
 	last             []byte
 }
 
-func (c *rasterCounter) TexImage2D(_ uint32, _, w, h int, _, _ uint32, data []byte) {
+func (c *rasterCounter) TexImage2D(_ uint32, _, _, _ int, _, _ uint32, data []byte) {
 	c.defined++
 	c.last = append(c.last[:0], data...)
 }
 
-func (c *rasterCounter) TexSubImage2D(_ uint32, _, _, _, w, h int, _, _ uint32, data []byte) {
+func (c *rasterCounter) TexSubImage2D(_ uint32, _, _, _, _, _ int, _, _ uint32, data []byte) {
 	c.updated++
 	c.last = append(c.last[:0], data...)
 }
@@ -205,7 +208,7 @@ func TestRasterStorageLifetime(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(3, 4, 5, 6))
 	var source image.Image = img
 	calls := 0
-	r := canvas.NewRaster(func(w, h int) image.Image { calls++; return source })
+	r := canvas.NewRaster(func(int, int) image.Image { calls++; return source })
 	r.Resize(granio.NewSize(50, 60))
 	defer p.Free(r)
 	tex := p.rasterTexture(r)
@@ -222,7 +225,7 @@ func TestRasterStorageLifetime(t *testing.T) {
 	require.Len(t, ctx.last, 16)
 	require.Equal(t, 1, ctx.defined)
 	require.Equal(t, 1, ctx.updated)
-	require.Equal(t, 1, ctx.created)
+	require.Equal(t, uint32(1), ctx.created)
 	require.NotNil(t, p.rasterUpload.scratch)
 	source = image.NewUniform(color.White)
 	p.InvalidateRaster(r)
@@ -265,7 +268,7 @@ func TestLargeRasterResizeRetiresInFlightStorage(t *testing.T) {
 	second := resize(h + 1)
 	require.NotEqual(t, first, second)
 	require.Equal(t, second, resize(h+1))
-	require.Equal(t, 2, ctx.created)
+	require.Equal(t, uint32(2), ctx.created)
 	require.Equal(t, []Texture{first}, ctx.deleted)
 	require.Equal(t, 2, ctx.defined)
 	require.Equal(t, 1, ctx.updated)
@@ -283,7 +286,7 @@ func TestShaderSamplerLifetime(t *testing.T) {
 	bind()
 	require.Equal(t, []string{"a", "z"}, state.samplers)
 	require.Zero(t, testing.AllocsPerRun(25, bind))
-	require.Equal(t, 2, ctx.created)
+	require.Equal(t, uint32(2), ctx.created)
 	old := state.textures["a"].tex
 	delete(shader.Textures, "a")
 	shader.Textures["b"] = img
@@ -293,7 +296,7 @@ func TestShaderSamplerLifetime(t *testing.T) {
 	// Slice-backed implementations of image.Image cannot be compared with ==.
 	type valueImage struct {
 		image.Image
-		payload []byte
+		_ []byte
 	}
 	shader.Textures["b"] = valueImage{Image: image.NewRGBA(image.Rect(0, 0, 1, 1))}
 	bind()
@@ -302,7 +305,7 @@ func TestShaderSamplerLifetime(t *testing.T) {
 	bind()
 	require.Empty(t, state.textures)
 	require.Empty(t, state.samplers)
-	require.Len(t, ctx.deleted, ctx.created)
+	require.Len(t, ctx.deleted, int(ctx.created))
 }
 
 func TestBuiltInProgramsShareVertexStagesPerContext(t *testing.T) {
@@ -312,18 +315,18 @@ func TestBuiltInProgramsShareVertexStagesPerContext(t *testing.T) {
 		require.Zero(t, ctx.links)
 		rect := p.builtin(builtinRectangle)
 		require.Equal(t, rect.ref, p.builtin(builtinRectangle).ref)
-		require.Equal(t, 1, ctx.links)
+		require.Equal(t, uint32(1), ctx.links)
 		ellipse := p.builtin(builtinEllipse)
-		require.Equal(t, 1, ctx.vertex)
-		require.Equal(t, 2, ctx.links)
+		require.Equal(t, uint32(1), ctx.vertex)
+		require.Equal(t, uint32(2), ctx.links)
 		require.Equal(t, rect.buff, ellipse.buff)
 		require.Equal(t, rect.buff, p.builtin(builtinSimple).buff)
 		for id := range builtinPrograms {
 			p.builtin(builtinID(id))
 		}
-		require.Equal(t, 4, ctx.vertex)
-		require.Equal(t, 11, ctx.fragment)
-		require.Equal(t, 11, ctx.links)
+		require.Equal(t, uint32(4), ctx.vertex)
+		require.Equal(t, uint32(11), ctx.fragment)
+		require.Equal(t, uint32(11), ctx.links)
 		require.NotEqual(t, rect.ref, ellipse.ref)
 		require.NotEqual(t, p.builtin(builtinSimple).buff, p.builtin(builtinBlur).buff)
 		rect.uniforms["key"] = &uniformState{}

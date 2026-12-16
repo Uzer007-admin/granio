@@ -6,13 +6,13 @@ import "github.com/Uzer007-admin/granio/v3/internal/painter/gl"
 
 const softwareRendererAvailable = false
 
-type windowPresentation struct{}
+type windowOutput struct{}
 
-func (*window) releasePresentation() {}
+func (*windowOutput) releasePresentation() {}
 
 func (*window) softwareRendering() bool { return false }
 
-func (*window) softwareFrameSize() (int, int) { return 0, 0 }
+func (*window) softwareFrameSize() (width, height int) { return 0, 0 }
 
 func (*window) softwareCaptureUnavailable() bool { return false }
 

@@ -15,6 +15,7 @@ func wakeMainLoop() {
 	default:
 	}
 }
+
 func browserFrameSource(d *gLDriver) (<-chan struct{}, func(), func()) {
 	ready := make(chan struct{}, 1)
 	var pending atomic.Bool

@@ -67,6 +67,7 @@ func (w *window) updateDataDrop() {
 		}
 	}
 }
+
 func (w *window) cleanupDataDrop() {
 	if w.viewport == nil {
 		return
@@ -126,6 +127,7 @@ func goWinDataDrop(hwnd C.uintptr_t, format C.uint, mime *C.char, pointer unsafe
 		}
 	})
 }
+
 func decodeDropFiles(data []byte) []byte {
 	if len(data) < 20 || binary.LittleEndian.Uint32(data[16:]) == 0 {
 		return nil
@@ -170,3 +172,5 @@ func windowsExternalDropTest(hwnd uintptr, format uint32, data []byte) bool {
 	}
 	return C.FyneExternalDropTest(C.uintptr_t(hwnd), C.uint(format), unsafe.Pointer(&data[0]), C.int(len(data))) != 0
 }
+
+func queueNativeDrop(fn func()) { runOnMainWithWait(fn, false) }

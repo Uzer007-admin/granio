@@ -27,6 +27,10 @@ import (
 )
 
 const (
+	maxCachedRunes = 256
+)
+
+const (
 	// DefaultTabWidth is the default width in spaces
 	DefaultTabWidth               = 4
 	UnderlineOffsetFromBaseline   = 2
@@ -47,8 +51,10 @@ var (
 	loaded       bool
 )
 
-var shaper shaping.HarfbuzzShaper
-var fontGeneration atomic.Uint64
+var (
+	shaper         shaping.HarfbuzzShaper
+	fontGeneration atomic.Uint64
+)
 
 // FontGeneration changes when previously issued FontCacheItems become stale.
 // Painters check it once per frame, outside the glyph and text loops.
@@ -216,8 +222,8 @@ func DrawStringOffset(dst draw.Image, s string, c color.Color, f shaping.Fontmap
 
 // DrawString reuses the window's outline scanner when available. A nil
 // receiver selects the standalone renderer.
-func (tr *TextRasterizer) DrawString(dst draw.Image, s string, c color.Color, f shaping.Fontmap, fontSize, scale float32, style granio.TextStyle, offset int) {
-	r := render.Renderer{
+func (r *TextRasterizer) DrawString(dst draw.Image, s string, c color.Color, f shaping.Fontmap, fontSize, scale float32, style granio.TextStyle, offset int) {
+	fallback := render.Renderer{
 		FontSize: fontSize,
 		PixScale: scale,
 		Color:    c,
@@ -229,12 +235,12 @@ func (tr *TextRasterizer) DrawString(dst draw.Image, s string, c color.Color, f 
 	walkString(f, s, float32ToFixed266(fontSize), style, &advance, scale, func(run shaping.Output, x, y float32) {
 		yPix := int(math.Ceil(float64(y)))
 		if len(run.Glyphs) == 1 && run.Glyphs[0].GlyphID == 0 {
-			r.DrawStringAt(string([]rune{replacementChar}), dst, int(x)-offset, yPix, f.ResolveFace(replacementChar))
+			fallback.DrawStringAt(string([]rune{replacementChar}), dst, int(x)-offset, yPix, f.ResolveFace(replacementChar))
 			return
 		}
 
-		if tr == nil || !tr.drawRun(dst, run, c, fontSize, scale, int(x)-offset, yPix) {
-			r.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
+		if r == nil || !r.drawRun(dst, run, c, fontSize, scale, int(x)-offset, yPix) {
+			fallback.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
 		}
 	})
 }
@@ -328,11 +334,11 @@ func RenderedTextSize(text string, fontSize float32, style granio.TextStyle, sou
 }
 
 func fixed266ToFloat32(i fixed.Int26_6) float32 {
-	return float32(float64(i) / (1 << 6))
+	return float32(float64(i) / subpixelUnits)
 }
 
 func float32ToFixed266(f float32) fixed.Int26_6 {
-	return fixed.Int26_6(float64(f) * (1 << 6))
+	return fixed.Int26_6(float64(f) * subpixelUnits)
 }
 
 func measureText(text string, fontSize float32, style granio.TextStyle, source granio.Resource) (granio.Size, float32) {
@@ -538,7 +544,7 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
 	in.RunStart = 0
 	in.RunEnd = len(runes)
 	var runs []shaping.Input
-	if len(runes) <= 256 && f != nil {
+	if len(runes) <= maxCachedRunes && f != nil {
 		runs = labelRuns(in, f)
 	} else {
 		runs = splitEmojiSequences(in, faces, &shaping.Segmenter{})

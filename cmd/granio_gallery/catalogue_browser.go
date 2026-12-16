@@ -10,6 +10,16 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	contentShare      = .72
+	navigationShare   = .28
+	maxGalleryHistory = 128
+)
+
+const (
+	filterSeparator = " "
+)
+
 type gallerySample struct {
 	id, title, category, description, keywords, code string
 	experimental                                     bool
@@ -40,7 +50,7 @@ func matchingGallerySamples(samples []gallerySample, query string) []int {
 	tokens := strings.Fields(strings.ToLower(query))
 	result := make([]int, 0, len(samples))
 	for i, sample := range samples {
-		text := strings.ToLower(sample.title + " " + sample.category + " " + sample.description + " " + sample.keywords + " " + sample.id)
+		text := strings.ToLower(sample.title + filterSeparator + sample.category + filterSeparator + sample.description + filterSeparator + sample.keywords + filterSeparator + sample.id)
 		matched := true
 		for _, token := range tokens {
 			if !strings.Contains(text, token) {
@@ -95,14 +105,14 @@ func newGalleryCatalogue(w granio.Window, requested string) *galleryCatalogueBro
 	}
 	b.back = widget.NewButtonWithIcon("Назад", theme.NavigateBackIcon(), func() { b.move(-1) })
 	b.forward = widget.NewButtonWithIcon("Вперёд", theme.NavigateNextIcon(), func() { b.move(1) })
-	clear := widget.NewButton("Все примеры", func() { b.search.SetText("") })
-	side := container.NewBorder(container.NewVBox(b.search, b.status, clear), nil, nil, nil, b.list)
+	resetSearch := widget.NewButton("Все примеры", func() { b.search.SetText("") })
+	side := container.NewBorder(container.NewVBox(b.search, b.status, resetSearch), nil, nil, nil, b.list)
 	source := container.NewBorder(widget.NewLabel("Пример кода · фрагмент для копирования"), nil, nil, nil, b.code)
 	detail := container.NewVSplit(b.body, source)
-	detail.Offset = .72
+	detail.Offset = contentShare
 	right := container.NewBorder(container.NewVBox(container.NewHBox(b.back, b.forward), b.title, b.description, b.badge), nil, nil, nil, detail)
 	split := container.NewHSplit(side, right)
-	split.Offset = .28
+	split.Offset = navigationShare
 	b.root = split
 	b.search.OnChanged = b.filter
 	b.filter("")
@@ -137,19 +147,21 @@ func (b *galleryCatalogueBrowser) filter(query string) {
 	}
 	b.navigate(b.filtered[0], true)
 }
+
 func (b *galleryCatalogueBrowser) navigate(index int, record bool) {
 	if index < 0 || index >= len(b.samples) {
 		return
 	}
 	if record && (b.position < 0 || b.history[b.position] != index) {
 		b.history = append(b.history[:b.position+1], index)
-		if len(b.history) > 128 {
-			b.history = b.history[len(b.history)-128:]
+		if len(b.history) > maxGalleryHistory {
+			b.history = b.history[len(b.history)-maxGalleryHistory:]
 		}
 		b.position = len(b.history) - 1
 	}
 	b.show(index)
 }
+
 func (b *galleryCatalogueBrowser) show(index int) {
 	sample := b.samples[index]
 	b.current = index
@@ -188,6 +200,7 @@ func (b *galleryCatalogueBrowser) show(index int) {
 		b.forward.Disable()
 	}
 }
+
 func (b *galleryCatalogueBrowser) move(delta int) {
 	next := b.position + delta
 	if next < 0 || next >= len(b.history) {
@@ -206,6 +219,7 @@ func (b *galleryCatalogueBrowser) move(delta int) {
 	}
 	b.show(b.history[next])
 }
+
 func galleryCatalogue(w granio.Window, requested ...string) granio.CanvasObject {
 	id := ""
 	if len(requested) > 0 {

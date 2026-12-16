@@ -18,6 +18,56 @@ import (
 )
 
 const (
+	titleLeading         = 358
+	titleTrailing        = 139
+	workspaceWidth       = 1240
+	workspaceHeight      = 848
+	workspaceSmokeMillis = 350
+	documentWidth        = 413
+	historyWidth         = 239
+	workspaceMinWidth    = 560
+	workspaceMinHeight   = 480
+	captionControlsWidth = 138
+	titleControlHeight   = 32
+	captionButtonWidth   = 46
+	titleButtonWidth     = 30
+	titleButtonHeight    = 28
+	nextButtonLeft       = 35
+	sidebarButtonLeft    = 69
+	fileMenuLeft         = 109
+	fileMenuWidth        = 54
+	editMenuLeft         = 166
+	editMenuWidth        = 64
+	viewMenuLeft         = 234
+	viewMenuWidth        = 48
+	helpMenuLeft         = 286
+	helpMenuWidth        = 68
+	railInset            = 9
+	railButtonPitch      = 44
+	railButtonSize       = 36
+	railRuleLeft         = 11
+	railRuleTop          = 229
+	railRuleWidth        = 24
+	gridTop              = 236
+	minHeaderWidth       = 280
+	folderLeft           = 20
+	folderTop            = 19
+	folderSide           = 16
+	titleLeft            = 37
+	titleLabelTop        = 11
+	maxTitleWidth        = 237
+	titleReserved        = 145
+	titleLabelHeight     = 34
+	chevronLeft          = 278
+	chevronReserved      = 103
+	chevronTop           = 21
+	chevronSide          = 12
+	shareRight           = 72
+	headerToolTop        = 10
+	panelToggleRight     = 38
+)
+
+const (
 	workspaceTitleBarHeight = 40
 	workspaceHeaderHeight   = 52
 	workspaceRailWidth      = 48
@@ -28,8 +78,8 @@ func runWorkspace(a granio.App, fps int, smoke bool, capturePath string) error {
 	if err != nil {
 		return err
 	}
-	if driver, ok := a.Driver().(desktop.FrameRateDriver); ok {
-		if err := driver.SetFrameRate(fps); err != nil {
+	if frameDriver, ok := a.Driver().(desktop.FrameRateDriver); ok {
+		if err := frameDriver.SetFrameRate(fps); err != nil {
 			return err
 		}
 	}
@@ -45,7 +95,7 @@ func runWorkspace(a granio.App, fps int, smoke bool, capturePath string) error {
 	titleBar, _ := w.(desktop.ClientTitleBarWindow)
 	if titleBar != nil {
 		titleErr := titleBar.SetClientTitleBar(desktop.ClientTitleBarOptions{
-			Height: workspaceTitleBarHeight, LeadingReserved: 358, TrailingReserved: 139,
+			Height: workspaceTitleBarHeight, LeadingReserved: titleLeading, TrailingReserved: titleTrailing,
 		})
 		if titleErr != nil {
 			titleBar = nil
@@ -59,11 +109,11 @@ func runWorkspace(a granio.App, fps int, smoke bool, capturePath string) error {
 	}
 	view.rendererButton.SetText(workspaceRendererName(workspaceRenderMode(a, w)))
 	w.SetContent(view.root)
-	w.Resize(granio.NewSize(1240, 848))
+	w.Resize(granio.NewSize(workspaceWidth, workspaceHeight))
 	w.CenterOnScreen()
 	if smoke {
 		a.Lifecycle().SetOnStarted(func() {
-			time.AfterFunc(350*time.Millisecond, func() {
+			time.AfterFunc(workspaceSmokeMillis*time.Millisecond, func() {
 				granio.Do(func() {
 					err = captureWorkspace(w, capturePath)
 					w.Close()
@@ -170,13 +220,13 @@ func newWorkspace(w granio.Window, palette workspaceTheme, titleBar desktop.Clie
 	}
 	central := v.conversation()
 	documents := v.documents()
-	v.documentPane = container.NewSidePanel(central, documents, container.PanelTrailing, 413)
+	v.documentPane = container.NewSidePanel(central, documents, container.PanelTrailing, documentWidth)
 	sidebar := v.sidebar()
-	v.sidebarPane = container.NewSidePanel(v.documentPane, sidebar, container.PanelLeading, 239)
+	v.sidebarPane = container.NewSidePanel(v.documentPane, sidebar, container.PanelLeading, historyWidth)
 	rail, top := v.rail(), v.topBar(titleBar)
 	railSurface := canvas.NewRectangle(workspaceRail)
 	topSurface := canvas.NewHorizontalGradient(workspaceRail, workspaceTop)
-	v.root = workspaceArrange(granio.NewSize(560, 480), func(s granio.Size) {
+	v.root = workspaceArrange(granio.NewSize(workspaceMinWidth, workspaceMinHeight), func(s granio.Size) {
 		width, height := s.Width, s.Height
 		workspacePlace(railSurface, 0, workspaceTitleBarHeight, workspaceRailWidth, height-workspaceTitleBarHeight)
 		workspacePlace(topSurface, 0, 0, width, workspaceTitleBarHeight)
@@ -240,10 +290,10 @@ func (v *workspaceView) topBar(titleBar desktop.ClientTitleBarWindow) granio.Can
 	if titleBar != nil {
 		minimize := workspaceButton("", "Свернуть", "minimize", workspaceWhite, titleBar.Minimize)
 		maximize := workspaceButton("", "Развернуть или восстановить", "maximize", workspaceWhite, titleBar.ToggleMaximize)
-		close := workspaceButton("", "Закрыть", "close", workspaceWhite, v.w.Close)
-		close.Importance = widget.DangerImportance
+		closeButton := workspaceButton("", "Закрыть", "close", workspaceWhite, v.w.Close)
+		closeButton.Importance = widget.DangerImportance
 		restoreIcon, maximizeIcon := workspaceIcon("restore", workspaceWhite), maximize.Icon
-		v.windowControls = workspaceArrange(granio.NewSize(138, 32), func(s granio.Size) {
+		v.windowControls = workspaceArrange(granio.NewSize(captionControlsWidth, titleControlHeight), func(granio.Size) {
 			icon := maximizeIcon
 			if titleBar.Maximized() {
 				icon = restoreIcon
@@ -251,20 +301,20 @@ func (v *workspaceView) topBar(titleBar desktop.ClientTitleBarWindow) granio.Can
 			if maximize.Icon != icon {
 				maximize.SetIcon(icon)
 			}
-			for i, b := range []*widget.Button{minimize, maximize, close} {
-				workspacePlace(b, float32(i)*46, 0, 46, 32)
+			for i, b := range []*widget.Button{minimize, maximize, closeButton} {
+				workspacePlace(b, float32(i)*captionButtonWidth, 0, captionButtonWidth, titleControlHeight)
 			}
-		}, minimize, maximize, close)
+		}, minimize, maximize, closeButton)
 	}
 	return workspaceArrange(granio.Size{}, func(s granio.Size) {
-		workspacePlace(back, 2, 1, 30, 28)
-		workspacePlace(next, 35, 1, 30, 28)
-		workspacePlace(v.leftToggle, 69, 1, 30, 28)
-		workspacePlace(file, 109, 1, 54, 28)
-		workspacePlace(edit, 166, 1, 64, 28)
-		workspacePlace(view, 234, 1, 48, 28)
-		workspacePlace(help, 286, 1, 68, 28)
-		workspacePlace(v.windowControls, s.Width-138, 0, 138, 32)
+		workspacePlace(back, 2, 1, titleButtonWidth, titleButtonHeight)
+		workspacePlace(next, nextButtonLeft, 1, titleButtonWidth, titleButtonHeight)
+		workspacePlace(v.leftToggle, sidebarButtonLeft, 1, titleButtonWidth, titleButtonHeight)
+		workspacePlace(file, fileMenuLeft, 1, fileMenuWidth, titleButtonHeight)
+		workspacePlace(edit, editMenuLeft, 1, editMenuWidth, titleButtonHeight)
+		workspacePlace(view, viewMenuLeft, 1, viewMenuWidth, titleButtonHeight)
+		workspacePlace(help, helpMenuLeft, 1, helpMenuWidth, titleButtonHeight)
+		workspacePlace(v.windowControls, s.Width-captionControlsWidth, 0, captionControlsWidth, titleControlHeight)
 	}, back, next, v.leftToggle, file, edit, view, help, v.windowControls)
 }
 
@@ -280,14 +330,14 @@ func (v *workspaceView) rail() granio.CanvasObject {
 		v.menu(more, granio.NewMenuItem("Показать обе панели", func() { v.setSidebar(true); v.setDocuments(true) }),
 			granio.NewMenuItem("Режим чтения", func() { v.setSidebar(false); v.setDocuments(false) }))
 	})
-	rule := canvas.NewRectangle(workspaceColor(0x2b3140))
+	rule := canvas.NewRectangle(workspaceRailRule)
 	objects := []granio.CanvasObject{home, layers, history, terminal, more, rule, grid}
 	return workspaceArrange(granio.Size{}, func(granio.Size) {
 		for i, b := range []*widget.Button{home, layers, history, terminal, more} {
-			workspacePlace(b, 5, 9+float32(i)*44, 36, 36)
+			workspacePlace(b, 5, railInset+float32(i)*railButtonPitch, railButtonSize, railButtonSize)
 		}
-		workspacePlace(rule, 11, 229, 24, 1)
-		workspacePlace(grid, 5, 236, 36, 36)
+		workspacePlace(rule, railRuleLeft, railRuleTop, railRuleWidth, 1)
+		workspacePlace(grid, 5, gridTop, railButtonSize, railButtonSize)
 	}, objects...)
 }
 
@@ -305,12 +355,12 @@ func (v *workspaceView) centerHeader() granio.CanvasObject {
 	v.toolbarPane = workspaceButton("", "Переключить панель документов", "settings", workspaceText,
 		func() { v.setDocuments(!v.documentPane.PanelOpen()) })
 	rule := canvas.NewRectangle(workspaceBorder)
-	return workspaceArrange(granio.NewSize(280, workspaceHeaderHeight), func(s granio.Size) {
-		workspacePlace(folder, 20, 19, 16, 16)
-		workspacePlace(v.title, 37, 11, min(237, s.Width-145), 34)
-		workspacePlace(chevron, min(278, s.Width-103), 21, 12, 12)
-		workspacePlace(share, s.Width-72, 10, 30, 32)
-		workspacePlace(v.toolbarPane, s.Width-38, 10, 30, 32)
+	return workspaceArrange(granio.NewSize(minHeaderWidth, workspaceHeaderHeight), func(s granio.Size) {
+		workspacePlace(folder, folderLeft, folderTop, folderSide, folderSide)
+		workspacePlace(v.title, titleLeft, titleLabelTop, min(maxTitleWidth, s.Width-titleReserved), titleLabelHeight)
+		workspacePlace(chevron, min(chevronLeft, s.Width-chevronReserved), chevronTop, chevronSide, chevronSide)
+		workspacePlace(share, s.Width-shareRight, headerToolTop, titleButtonWidth, titleControlHeight)
+		workspacePlace(v.toolbarPane, s.Width-panelToggleRight, headerToolTop, titleButtonWidth, titleControlHeight)
 		workspacePlace(rule, 0, s.Height-1, s.Width, 1)
 	}, folder, v.title, chevron, share, v.toolbarPane, rule)
 }

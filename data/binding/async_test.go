@@ -80,8 +80,10 @@ func TestAsyncTreeCommitsHierarchySnapshot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	tree := NewAsyncTree(ctx, func(context.Context) (TreeSnapshot[string], error) {
-		return TreeSnapshot[string]{Children: map[string][]string{"": {"branch"}, "branch": {"leaf"}},
-			Values: map[string]string{"": "root", "branch": "parent", "leaf": "child"}}, nil
+		return TreeSnapshot[string]{
+			Children: map[string][]string{"": {"branch"}, "branch": {"leaf"}},
+			Values:   map[string]string{"": "root", "branch": "parent", "leaf": "child"},
+		}, nil
 	}, func(a, b string) bool { return a == b })
 	defer tree.Close()
 	require.NoError(t, tree.Wait(ctx))

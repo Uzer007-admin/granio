@@ -31,7 +31,7 @@ import fyne "github.com/Uzer007-admin/granio/v3"
 
 При переходе с Granio v2 замените `github.com/Uzer007-admin/granio/v2` на
 `github.com/Uzer007-admin/granio/v3` в импортах приложения и его расширений.
-Затем выполните `go get github.com/Uzer007-admin/granio/v3@v3.1.0` и
+Затем выполните `go get github.com/Uzer007-admin/granio/v3@v3.1.1` и
 `go mod tidy`. Типы `granio` из двух версий принадлежат разным пакетам.
 
 Типы исходного Fyne и Granio принадлежат разным Go-пакетам. Зависимые расширения

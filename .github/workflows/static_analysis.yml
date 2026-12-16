@@ -46,15 +46,24 @@ jobs:
 
       - name: Install analysis tools
         run: |
-          go install mvdan.cc/gofumpt@latest
-          go install golang.org/x/tools/cmd/goimports@latest
-          go install lucor.dev/lian@latest
+          go install mvdan.cc/gofumpt@v0.12.0
+          go install golang.org/x/tools/cmd/goimports@v0.54.0
+          go install lucor.dev/lian@v1.1.0
 
       - name: Formatting
         shell: bash
         run: |
-          git ls-files -z -- '*.go' | xargs -0 gofumpt -d -e
-          test -z "$(git ls-files -z -- '*.go' | xargs -0 goimports -e -d | tee /dev/stderr)"
+          set -euo pipefail
+          for tool in gofumpt goimports; do
+            git ls-files -z -- '*.go' | xargs -0 "$tool" -l -e > "$RUNNER_TEMP/$tool.txt" || {
+              cat "$RUNNER_TEMP/$tool.txt"
+              exit 1
+            }
+            if test -s "$RUNNER_TEMP/$tool.txt"; then
+              cat "$RUNNER_TEMP/$tool.txt"
+              exit 1
+            fi
+          done
 
       - name: Check license of dependencies
         run: lian -d --allowed="Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT, ISC"

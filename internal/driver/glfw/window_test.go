@@ -314,7 +314,7 @@ func TestWindow_Cursor(t *testing.T) {
 
 type pixelCursor []byte
 
-func (p pixelCursor) Image() (image.Image, int, int) {
+func (p pixelCursor) Image() (img image.Image, hotX, hotY int) {
 	return &image.NRGBA{Pix: p, Stride: 4, Rect: image.Rect(0, 0, 1, 1)}, 0, 0
 }
 

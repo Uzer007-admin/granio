@@ -37,7 +37,7 @@ func BenchmarkPremultiplyNRGBA(b *testing.B) {
 	src := image.NewNRGBA(image.Rect(0, 0, 512, 300))
 	dst := image.NewRGBA(src.Rect)
 	for i := range src.Pix {
-		src.Pix[i] = byte(i * 31)
+		src.Pix[i] = byte((i * 31) & 0xff)
 	}
 	for _, tc := range []struct {
 		name string

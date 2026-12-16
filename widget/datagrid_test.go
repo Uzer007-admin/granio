@@ -23,6 +23,7 @@ func (s *gridTestSource) Value(row, col string) string {
 	s.reads++
 	return s.values[DataGridCell{row, col}]
 }
+
 func (s *gridTestSource) SetValue(row, col, value string) error {
 	if s.fail {
 		return errors.New("запись отклонена")
@@ -30,6 +31,7 @@ func (s *gridTestSource) SetValue(row, col, value string) error {
 	s.values[DataGridCell{row, col}] = value
 	return nil
 }
+
 func testGrid(t *testing.T) (*DataGrid, *gridTestSource) {
 	t.Helper()
 	s := &gridTestSource{ids: []string{"a", "b", "c"}, values: map[DataGridCell]string{{"a", "name"}: "Альфа", {"b", "name"}: "Бета", {"c", "name"}: "Гамма", {"a", "count"}: "12", {"b", "count"}: "2", {"c", "count"}: "8", {"a", "group"}: "A", {"b", "group"}: "B", {"c", "group"}: "A"}}
@@ -87,7 +89,7 @@ func TestDataGridEditingValidationFailureAndKeyboard(t *testing.T) {
 	require.Equal(t, "Альфа", s.Value("a", "name"))
 	s.fail = false
 	edited := 0
-	g.OnEdited = func(got DataGridCell, value string) { require.Equal(t, cell, got); edited++ }
+	g.OnEdited = func(got DataGridCell, _ string) { require.Equal(t, cell, got); edited++ }
 	require.NoError(t, g.CommitEdit("Новое"))
 	require.Equal(t, 1, edited)
 	require.Equal(t, "Новое", s.Value("a", "name"))
@@ -137,7 +139,7 @@ func TestDataGridEditingKeepsDraftAndSearchFocus(t *testing.T) {
 	w := a.NewWindow("Фильтр и редактор")
 	defer w.Close()
 	search := NewEntry()
-	w.SetContent(granio.NewContainer(g, search))
+	w.SetContent(&granio.Container{Objects: []granio.CanvasObject{g, search}})
 	g.Resize(granio.NewSize(540, 300))
 	require.NoError(t, g.BeginEdit(DataGridCell{"a", "name"}))
 	require.NotNil(t, g.activeEditor)

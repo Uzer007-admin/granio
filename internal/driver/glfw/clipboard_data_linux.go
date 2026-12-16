@@ -17,13 +17,15 @@ func onClipboardThread(fn func()) {
 
 func clipboardFormats() (formats []string, err error) {
 	onClipboardThread(func() { formats, err = glfw.GetClipboardFormats() })
-	return
+	return formats, err
 }
+
 func readClipboardData(format string) (data []byte, err error) {
 	onClipboardThread(func() { data, err = glfw.GetClipboardData(format) })
-	return
+	return data, err
 }
+
 func writeClipboardData(data map[string][]byte) (err error) {
 	onClipboardThread(func() { err = glfw.SetClipboardData(data) })
-	return
+	return err
 }

@@ -2,7 +2,9 @@
 
 package glfw
 
-func (*window) updateClientTitleBar() {}
+type clientTitleBarState struct{}
+
+func (*clientTitleBarState) updateClientTitleBar() {}
 
 func (*window) changeTitleBarBounds(int, int, bool) bool { return false }
 

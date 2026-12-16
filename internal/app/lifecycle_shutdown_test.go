@@ -26,6 +26,7 @@ func TestLifecycleCloseDrainsAndRejectsLateEvents(t *testing.T) {
 	}
 	lifecycle.QueueEvent(func() { t.Error("accepted event after lifecycle close") })
 }
+
 func TestLifecycleCloseConcurrentSenders(t *testing.T) {
 	var lifecycle Lifecycle
 	lifecycle.InitEventQueue()
@@ -33,15 +34,18 @@ func TestLifecycleCloseConcurrentSenders(t *testing.T) {
 	<-lifecycle.EventQueueReady()
 	var workers sync.WaitGroup
 	for i := 0; i < 8; i++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			for j := 0; j < 1000; j++ {
 				lifecycle.QueueEvent(func() {})
 			}
-		}()
+		})
 	}
 	lifecycle.DestroyEventQueue()
 	workers.Wait()
 	lifecycle.WaitForEvents()
+	select {
+	case <-lifecycle.EventQueueDone():
+	default:
+		t.Fatal("очередь событий не закрылась")
+	}
 }

@@ -27,7 +27,7 @@ func (l *List) SetSelection(ids []ListItemID) {
 	if l.SelectionMode != SelectionMultiple && len(next) > 1 {
 		next = next[len(next)-1:]
 	}
-	l.setSelection(next)
+	l.applySelection(next)
 }
 
 // SelectAll selects every row when multiple selection is enabled.
@@ -39,7 +39,7 @@ func (l *List) SelectAll() {
 	for i := range ids {
 		ids[i] = i
 	}
-	l.setSelection(ids)
+	l.applySelection(ids)
 }
 
 // SelectRange selects an inclusive range, replacing the previous selection.
@@ -59,10 +59,10 @@ func (l *List) SelectRange(first, last ListItemID) {
 	for i := range ids {
 		ids[i] = first + i
 	}
-	l.setSelection(ids)
+	l.applySelection(ids)
 }
 
-func (l *List) setSelection(next []ListItemID) {
+func (l *List) applySelection(next []ListItemID) {
 	sort.Ints(next)
 	old := l.selected
 	l.selected = next
@@ -89,7 +89,7 @@ func (l *List) pointerSelect(id ListItemID, modifiers granio.KeyModifier) {
 		}
 		return ids
 	}
-	l.setSelection(selectPointer(l.selected, id, l.SelectionMode, modifiers, span))
+	l.applySelection(selectPointer(l.selected, id, l.SelectionMode, modifiers, span))
 	if modifiers&granio.KeyModifierShift == 0 {
 		l.selectionAnchor = id
 	}

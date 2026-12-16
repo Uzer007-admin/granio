@@ -16,6 +16,7 @@ func colorsEqual(a, b color.Color) bool {
 	br, bg, bb, ba := b.RGBA()
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
+
 func tweenColor(a, b color.Color, progress float32) color.Color {
 	if a == nil {
 		a = color.Transparent
@@ -28,6 +29,7 @@ func tweenColor(a, b color.Color, progress float32) color.Color {
 	lerp := func(x, y uint32) uint16 { return uint16(float32(x) + (float32(y)-float32(x))*progress) }
 	return color.RGBA64{R: lerp(ar, br), G: lerp(ag, bg), B: lerp(ab, bb), A: lerp(aa, ba)}
 }
+
 func (r *buttonRenderer) updateStateBackground(target color.Color, th granio.Theme) {
 	b := r.button
 	if !theme.HasMotion(th) || !animationsAllowed(th, granio.MotionHover) || b.Disabled() {

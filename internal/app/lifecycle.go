@@ -116,10 +116,10 @@ func (l *Lifecycle) InitEventQueue() {
 // QueueEvent uses this method to queue up a callback that handles an event. This ensures
 // user interaction events for a given window are processed in order.
 func (l *Lifecycle) QueueEvent(fn func()) {
-	l.queueEvent(fn)
+	l.enqueueEvent(fn)
 }
 
-func (l *Lifecycle) queueEvent(fn func()) bool {
+func (l *Lifecycle) enqueueEvent(fn func()) bool {
 	l.queueMu.RLock()
 	defer l.queueMu.RUnlock()
 	if l.queueClosed || l.eventQueue == nil {
@@ -137,6 +137,7 @@ func (l *Lifecycle) EventQueueReady() <-chan struct{} {
 	}
 	return l.queueReady
 }
+
 func (l *Lifecycle) EventQueueDone() <-chan struct{} {
 	if l.queueDone == nil {
 		return finishedLifecycleQueue
@@ -162,7 +163,7 @@ func (l *Lifecycle) RunEventQueue(run func(func(), bool)) {
 func (l *Lifecycle) WaitForEvents() {
 	done := make(chan struct{})
 
-	if !l.queueEvent(func() { close(done) }) {
+	if !l.enqueueEvent(func() { close(done) }) {
 		<-l.EventQueueDone()
 		return
 	}

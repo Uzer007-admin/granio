@@ -13,7 +13,7 @@ import (
 func TestBlendSolidRectMatchesDraw(t *testing.T) {
 	bounds := image.Rect(-5, 14, 150, 105)
 	sub := image.Rect(2, 15, 130, 90)
-	random := rand.New(rand.NewPCG(43, 97))
+	random := rand.New(rand.NewPCG(43, 97)) //gosec:disable G404 -- Повторяемая тестовая палитра.
 	for _, fill := range []color.Color{
 		color.Transparent,
 		color.NRGBA{R: 255, G: 22, B: 81, A: 1},
@@ -24,8 +24,8 @@ func TestBlendSolidRectMatchesDraw(t *testing.T) {
 	} {
 		want, got := image.NewNRGBA(bounds), image.NewNRGBA(bounds)
 		for i := 0; i < len(want.Pix); i += 4 {
-			want.Pix[i], want.Pix[i+1], want.Pix[i+2] = uint8(random.Uint32()), uint8(random.Uint32()), uint8(random.Uint32())
-			want.Pix[i+3] = uint8(random.Uint32())
+			want.Pix[i], want.Pix[i+1], want.Pix[i+2] = uint8(random.Uint32()&0xff), uint8(random.Uint32()&0xff), uint8(random.Uint32()&0xff)
+			want.Pix[i+3] = uint8(random.Uint32() & 0xff)
 			switch i / 4 % 4 {
 			case 0:
 				want.Pix[i+3] = 0

@@ -77,14 +77,14 @@ func (item *MenuItem) keyEquivalent() string {
 // .ico/.jpg/.png for other platforms.
 func SetTemplateIcon(templateIconBytes []byte, regularIconBytes []byte) {
 	cstr := (*C.char)(unsafe.Pointer(&templateIconBytes[0]))
-	C.setIcon(cstr, (C.int)(len(templateIconBytes)), true)
+	C.setIcon(cstr, C.int(len(templateIconBytes)), true)
 }
 
 // SetIcon sets the icon of a menu item. Only works on macOS and Windows.
 // iconBytes should be the content of .ico/.jpg/.png
 func (item *MenuItem) SetIcon(iconBytes []byte) {
 	cstr := (*C.char)(unsafe.Pointer(&iconBytes[0]))
-	C.setMenuItemIcon(cstr, (C.int)(len(iconBytes)), C.int(item.id), false)
+	C.setMenuItemIcon(cstr, C.int(len(iconBytes)), C.int(item.id), false)
 }
 
 // SetIconFromFilePath sets the icon of a menu item from a file path.
@@ -104,13 +104,13 @@ func (item *MenuItem) SetIconFromFilePath(iconFilePath string) error {
 // .ico/.jpg/.png for other platforms.
 func (item *MenuItem) SetTemplateIcon(templateIconBytes []byte, regularIconBytes []byte) {
 	cstr := (*C.char)(unsafe.Pointer(&templateIconBytes[0]))
-	C.setMenuItemIcon(cstr, (C.int)(len(templateIconBytes)), C.int(item.id), true)
+	C.setMenuItemIcon(cstr, C.int(len(templateIconBytes)), C.int(item.id), true)
 }
 
 // SetRemovalAllowed sets whether a user can remove the systray icon or not.
 // This is only supported on macOS.
 func SetRemovalAllowed(allowed bool) {
-	C.setRemovalAllowed((C.bool)(allowed))
+	C.setRemovalAllowed(C.bool(allowed))
 }
 
 func registerSystray() {
@@ -142,7 +142,7 @@ func setInternalLoop(internal bool) {
 // for other platforms.
 func SetIcon(iconBytes []byte) {
 	cstr := (*C.char)(unsafe.Pointer(&iconBytes[0]))
-	C.setIcon(cstr, (C.int)(len(iconBytes)), false)
+	C.setIcon(cstr, C.int(len(iconBytes)), false)
 }
 
 // SetIconFromFilePath sets the systray icon from a file path.

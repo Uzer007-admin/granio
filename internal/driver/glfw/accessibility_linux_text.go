@@ -25,6 +25,7 @@ func (o *atspiTextObject) GetText(start, end int32) (string, *dbus.Error) {
 	}
 	return string(runes[start:end]), nil
 }
+
 func (o *atspiTextObject) GetCharacterAtOffset(offset int32) (int32, *dbus.Error) {
 	value, err := o.GetText(offset, offset+1)
 	if err != nil {
@@ -33,6 +34,7 @@ func (o *atspiTextObject) GetCharacterAtOffset(offset int32) (int32, *dbus.Error
 	char, _ := utf8.DecodeRuneInString(value)
 	return int32(char), nil
 }
+
 func (o *atspiTextObject) GetStringAtOffset(offset int32, granularity uint32) (string, int32, int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -51,6 +53,7 @@ func (o *atspiTextObject) GetStringAtOffset(offset int32, granularity uint32) (s
 	start, end := accessibleTextSpan(e.node.value, int(offset), kind)
 	return string(runes[start:end]), int32(start), int32(end), nil
 }
+
 func (o *atspiTextObject) GetTextAtOffset(offset int32, boundary uint32) (string, int32, int32, *dbus.Error) {
 	granularity := uint32(0)
 	if boundary == 1 || boundary == 2 {
@@ -62,6 +65,7 @@ func (o *atspiTextObject) GetTextAtOffset(offset int32, boundary uint32) (string
 	}
 	return o.GetStringAtOffset(offset, granularity)
 }
+
 func (o *atspiTextObject) GetNSelections() (int32, *dbus.Error) {
 	e, err := o.element()
 	if e.node.selectionStart != e.node.selectionEnd {
@@ -69,6 +73,7 @@ func (o *atspiTextObject) GetNSelections() (int32, *dbus.Error) {
 	}
 	return 0, err
 }
+
 func (o *atspiTextObject) GetSelection(index int32) (int32, int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -79,6 +84,7 @@ func (o *atspiTextObject) GetSelection(index int32) (int32, int32, *dbus.Error) 
 	}
 	return int32(e.node.selectionStart), int32(e.node.selectionEnd), nil
 }
+
 func (o *atspiTextObject) edit(action func(granio.AccessibleEditableText) bool) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -101,12 +107,15 @@ func (o *atspiTextObject) edit(action func(granio.AccessibleEditableText) bool) 
 	})
 	return applied, nil
 }
+
 func (o *atspiTextObject) SetTextContents(text string) (bool, *dbus.Error) {
 	return o.edit(func(e granio.AccessibleEditableText) bool { return e.AccessibilitySetText(text) })
 }
+
 func (o *atspiTextObject) SetCaretOffset(offset int32) (bool, *dbus.Error) {
 	return o.selectRange(offset, offset)
 }
+
 func (o *atspiTextObject) selectRange(start, end int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -117,15 +126,18 @@ func (o *atspiTextObject) selectRange(start, end int32) (bool, *dbus.Error) {
 	}
 	return o.edit(func(e granio.AccessibleEditableText) bool { return e.AccessibilitySetSelection(int(start), int(end)) })
 }
+
 func (o *atspiTextObject) AddSelection(start, end int32) (bool, *dbus.Error) {
 	return o.selectRange(start, end)
 }
+
 func (o *atspiTextObject) SetSelection(index, start, end int32) (bool, *dbus.Error) {
 	if index != 0 {
 		return false, nil
 	}
 	return o.selectRange(start, end)
 }
+
 func (o *atspiTextObject) RemoveSelection(index int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil || index != 0 {
@@ -133,6 +145,7 @@ func (o *atspiTextObject) RemoveSelection(index int32) (bool, *dbus.Error) {
 	}
 	return o.selectRange(int32(e.node.cursor), int32(e.node.cursor))
 }
+
 func (o *atspiTextObject) InsertText(position int32, text string, length int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -146,6 +159,7 @@ func (o *atspiTextObject) InsertText(position int32, text string, length int32) 
 	value := string(runes[:position]) + string(inserted[:length]) + string(runes[position:])
 	return o.SetTextContents(value)
 }
+
 func (o *atspiTextObject) DeleteText(start, end int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -157,6 +171,7 @@ func (o *atspiTextObject) DeleteText(start, end int32) (bool, *dbus.Error) {
 	}
 	return o.SetTextContents(string(runes[:start]) + string(runes[end:]))
 }
+
 func (o *atspiTextObject) CopyText(start, end int32) *dbus.Error {
 	text, err := o.GetText(start, end)
 	if err == nil {
@@ -164,12 +179,14 @@ func (o *atspiTextObject) CopyText(start, end int32) *dbus.Error {
 	}
 	return err
 }
+
 func (o *atspiTextObject) CutText(start, end int32) (bool, *dbus.Error) {
 	if err := o.CopyText(start, end); err != nil {
 		return false, err
 	}
 	return o.DeleteText(start, end)
 }
+
 func (o *atspiTextObject) PasteText(position int32) (bool, *dbus.Error) {
 	return o.edit(func(e granio.AccessibleEditableText) bool {
 		if !e.AccessibilitySetSelection(int(position), int(position)) {

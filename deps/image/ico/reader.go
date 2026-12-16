@@ -102,7 +102,7 @@ func (d *decoder) decode(r io.Reader) (err error) {
 	}
 	d.images = make([]image.Image, d.head.Number)
 	for i := range d.entries {
-		e := &(d.entries[i])
+		e := &d.entries[i]
 		data := make([]byte, e.Size+14)
 		n, err := io.ReadFull(r, data[14:])
 		if err != nil && err != io.ErrUnexpectedEOF {
@@ -146,7 +146,7 @@ func (d *decoder) decode(r io.Reader) (err error) {
 }
 
 func (d *decoder) decodeHeader(r io.Reader) error {
-	binary.Read(r, binary.LittleEndian, &(d.head))
+	binary.Read(r, binary.LittleEndian, &d.head)
 	if d.head.Zero != 0 || d.head.Type != 1 {
 		return fmt.Errorf("corrupted head: [%x,%x]", d.head.Zero, d.head.Type)
 	}
@@ -160,7 +160,7 @@ func (d *decoder) decodeEntries(r io.Reader) error {
 	n := int(d.head.Number)
 	d.entries = make([]direntry, n)
 	for i := 0; i < n; i++ {
-		if err := binary.Read(r, binary.LittleEndian, &(d.entries[i])); err != nil {
+		if err := binary.Read(r, binary.LittleEndian, &d.entries[i]); err != nil {
 			return err
 		}
 	}

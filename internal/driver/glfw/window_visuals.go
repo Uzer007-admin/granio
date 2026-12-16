@@ -4,7 +4,6 @@ import (
 	"image/color"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
 	"github.com/Uzer007-admin/granio/v3/internal/async"
@@ -29,9 +28,8 @@ type windowVisualState struct {
 	enabled, started, alphaReserved, closed, applyQueued, notifyQueued bool
 	alphaFormat                                                        bool // fixed at creation, independent of deferred GL activation
 	observers                                                          map[*visualObserver]struct{}
-	waitForDrawable                                                    bool               // UI thread only
-	policyNext                                                         time.Time          // UI thread only
-	lastPolicy                                                         windowVisualPolicy // UI thread only
+	waitForDrawable                                                    bool // UI thread only
+	visualPolicyState                                                       // UI thread only
 }
 
 type visualObserver struct {
@@ -51,8 +49,10 @@ func (o *visualObserver) deliver(status desktop.VisualStatus) {
 	callback(status)
 }
 
-var _ desktop.WindowVisuals = (*window)(nil)
-var _ desktop.WindowBackdropStyler = (*window)(nil)
+var (
+	_ desktop.WindowVisuals        = (*window)(nil)
+	_ desktop.WindowBackdropStyler = (*window)(nil)
+)
 
 func (w *window) SetWindowBackdropTint(tint color.NRGBA) error {
 	v := &w.visuals
@@ -104,6 +104,7 @@ func (w *window) VisualCapabilities() desktop.VisualCapabilities {
 	defer w.visuals.mu.Unlock()
 	return w.visuals.capabilities
 }
+
 func (w *window) VisualStatus() desktop.VisualStatus {
 	w.visuals.mu.Lock()
 	defer w.visuals.mu.Unlock()

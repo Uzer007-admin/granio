@@ -14,6 +14,12 @@ import (
 )
 
 const (
+	quadOppositeX    = 6
+	quadOppositeY    = 7
+	textureQuadRight = 8
+)
+
+const (
 	attrAddShadow                = "addShadow"
 	attrAlpha                    = "alpha"
 	attrAngle                    = "angle"
@@ -221,7 +227,7 @@ func (p *painter) drawCircle(circle *canvas.Circle, pos granio.Position, frame g
 	// Vertex: BEG
 	points, bounds := p.vecSquareCoords(pos, circle, frame, circle.Shadow)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -306,7 +312,7 @@ func (p *painter) drawBezierCurve(bezierCurve *canvas.BezierCurve, pos granio.Po
 	points, bounds := p.vecRectCoords(pos, bezierCurve, frame, 0.0, canvas.Shadow{})
 	program := p.builtin(builtinBezierCurve)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -327,7 +333,7 @@ func (p *painter) drawBezierCurve(bezierCurve *canvas.BezierCurve, pos granio.Po
 	if strokeWidth < 1 {
 		strokeWidth = 1
 	}
-	p1, p2, cp := paint.NormalizeBezierCurvePoints(bezierCurve.StartPoint, bezierCurve.EndPoint, bezierCurve.ControlPoints, bezierCurve.Size(), strokeWidth/2.0)
+	p1, p2, cp := paint.NormalizeBezierCurvePoints(bezierCurve.StartPoint, bezierCurve.EndPoint, bezierCurve.ControlPoints, bezierCurve.Size(), strokeWidth/2)
 
 	p1XScaled, p1YScaled := roundToPixel(p1.X*p.pixScale, 1.0), roundToPixel(p1.Y*p.pixScale, 1.0)
 	p.SetUniform2f(program, attrPointStart, p1XScaled, p1YScaled)
@@ -369,7 +375,7 @@ func (p *painter) drawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, pos gra
 	points, bounds := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
 	program := p.builtin(builtinArbitraryPolygon)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -642,7 +648,7 @@ func (p *painter) drawOblong(obj granio.CanvasObject, fill, stroke color.Color, 
 	} else {
 		p.useProgram(program.ref)
 	}
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -728,7 +734,7 @@ func (p *painter) drawPolygon(polygon *canvas.RegularPolygon, pos granio.Positio
 	points, bounds := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
 	program := p.builtin(builtinPolygon)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -784,7 +790,7 @@ func (p *painter) drawArc(arc *canvas.Arc, pos granio.Position, frame granio.Siz
 	points, bounds := p.vecRectCoords(pos, arc, frame, 0.0, canvas.Shadow{})
 	program := p.builtin(builtinArc)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -857,7 +863,7 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos granio.Position, fram
 	// Vertex: BEG
 	points, bounds := p.vecRectCoordsWithPad(pos, ellipse, frame, -xPad, -yPad, ellipse.Shadow)
 	p.useProgram(program.ref)
-	p.bindQuad(program, points[0], points[1], points[6], points[7])
+	p.bindQuad(program, points[0], points[1], points[quadOppositeX], points[quadOppositeY])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -1000,7 +1006,7 @@ func (p *painter) drawTextureRegion(texture Texture, pos granio.Position, size, 
 
 	simple := p.builtin(builtinSimple)
 	p.useProgram(simple.ref)
-	p.bindQuad(simple, points[0], points[5], points[8], points[1])
+	p.bindQuad(simple, points[0], points[5], points[textureQuadRight], points[1])
 
 	// Set corner radius and texture size in pixels
 	if cornerRadius != 0 {

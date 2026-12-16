@@ -9,6 +9,7 @@ import (
 // FancyFolder содержит проверенные метаданные представления папки.
 type FancyFolder = metadata.FancyFolder
 
+// ErrNoMetadata означает, что метаданные папки недоступны.
 var ErrNoMetadata = metadata.ErrNoMetadata
 
 // DetailsForFolder возвращает стандартный значок либо доступный .background.*.

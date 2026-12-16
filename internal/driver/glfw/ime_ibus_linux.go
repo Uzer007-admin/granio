@@ -4,6 +4,7 @@ package glfw
 
 import (
 	"context"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -16,6 +17,29 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
 	"github.com/Uzer007-admin/granio/v3/internal/build"
+)
+
+const (
+	ibusService    = "org.freedesktop.IBus"
+	ibusSeparator  = "."
+	ibusCommitText = "CommitText"
+)
+
+const (
+	ibusAddressTimeoutMillis = 300
+	ibusAddressLimit         = 4096
+	ibusSignalBuffer         = 128
+	xKeycodeOffset           = 8
+)
+
+const (
+	ibusPreeditText     = 1 << 0
+	ibusFocus           = 1 << 3
+	ibusSurroundingText = 1 << 5
+	ibusPrivate         = 1 << 11
+	ibusPassword        = 8
+	ibusReleaseMask     = 1 << 30
+	maxIBusTextBytes    = 1 << 20
 )
 
 const ibusContext = "org.freedesktop.IBus.InputContext"
@@ -44,10 +68,10 @@ func (w *window) initIBus() *ibusInput {
 	}
 	address := os.Getenv("IBUS_ADDRESS")
 	if address == "" && strings.Contains(os.Getenv("XMODIFIERS"), "ibus") {
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), ibusAddressTimeoutMillis*time.Millisecond)
 		output, err := exec.CommandContext(ctx, "ibus", "address").Output()
 		cancel()
-		if err == nil && len(output) < 4096 {
+		if err == nil && len(output) < ibusAddressLimit {
 			address = strings.TrimSpace(string(output))
 		}
 	}
@@ -63,19 +87,19 @@ func (w *window) initIBus() *ibusInput {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	var path dbus.ObjectPath
-	err = conn.Object("org.freedesktop.IBus", "/org/freedesktop/IBus").CallWithContext(ctx, "org.freedesktop.IBus.CreateInputContext", 0, "Fyne").Store(&path)
+	err = conn.Object(ibusService, "/org/freedesktop/IBus").CallWithContext(ctx, "org.freedesktop.IBus.CreateInputContext", 0, "Fyne").Store(&path)
 	if err != nil || !path.IsValid() {
 		conn.Close()
 		return nil
 	}
-	input := &ibusInput{conn: conn, path: path, window: w, signals: make(chan *dbus.Signal, 128), done: make(chan struct{})}
+	input := &ibusInput{conn: conn, path: path, window: w, signals: make(chan *dbus.Signal, ibusSignalBuffer), done: make(chan struct{})}
 	conn.Signal(input.signals)
 	if conn.AddMatchSignal(dbus.WithMatchObjectPath(path), dbus.WithMatchInterface(ibusContext)) != nil {
 		conn.Close()
 		return nil
 	}
 	// Fyne draws inline preedit; the session's IBus panel owns candidates.
-	if input.call("SetCapabilities", uint32(1|8|32)) != nil {
+	if input.call("SetCapabilities", uint32(ibusPreeditText|ibusFocus|ibusSurroundingText)) != nil {
 		conn.Close()
 		return nil
 	}
@@ -83,34 +107,37 @@ func (w *window) initIBus() *ibusInput {
 	go input.listen()
 	return input
 }
-func (i *ibusInput) call(method string, args ...interface{}) error {
+
+func (i *ibusInput) call(method string, args ...any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	return i.conn.Object("org.freedesktop.IBus", i.path).CallWithContext(ctx, ibusContext+"."+method, 0, args...).Err
+	return i.conn.Object(ibusService, i.path).CallWithContext(ctx, ibusContext+ibusSeparator+method, 0, args...).Err
 }
+
 func (i *ibusInput) focusCall(method string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	call := i.conn.Object("org.freedesktop.IBus", i.path).CallWithContext(ctx, ibusContext+"."+method, 0)
+	call := i.conn.Object(ibusService, i.path).CallWithContext(ctx, ibusContext+ibusSeparator+method, 0)
 	if call.Err == nil {
 		i.focusBarrier.Store(uint64(call.ResponseSequence))
 	}
 	return call.Err
 }
+
 func (i *ibusInput) key(sym, code, state uint32, release bool) bool {
 	if i.closed.Load() || !i.focused {
 		return false
 	}
 	if release {
-		state |= 1 << 30
+		state |= ibusReleaseMask
 	}
-	if code >= 8 {
-		code -= 8
+	if code >= xKeycodeOffset {
+		code -= xKeycodeOffset
 	}
 	var handled bool
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	err := i.conn.Object("org.freedesktop.IBus", i.path).CallWithContext(ctx, ibusContext+".ProcessKeyEvent", 0, sym, code, state).Store(&handled)
+	err := i.conn.Object(ibusService, i.path).CallWithContext(ctx, ibusContext+".ProcessKeyEvent", 0, sym, code, state).Store(&handled)
 	if err != nil {
 		i.close()
 		if i.receiver != nil {
@@ -120,13 +147,14 @@ func (i *ibusInput) key(sym, code, state uint32, release bool) bool {
 	}
 	return handled
 }
+
 func ibusText(value dbus.Variant) (string, bool) {
-	fields, ok := value.Value().([]interface{})
+	fields, ok := value.Value().([]any)
 	if !ok || len(fields) < 3 || fields[0] != "IBusText" {
 		return "", false
 	}
 	text, ok := fields[2].(string)
-	return text, ok && len(text) <= 1<<20 && utf8.ValidString(text)
+	return text, ok && len(text) <= maxIBusTextBytes && utf8.ValidString(text)
 }
 
 type ibusAttributes struct {
@@ -173,7 +201,7 @@ func (i *ibusInput) update() {
 	if state.Sensitive != i.sensitive {
 		purpose, hints := uint32(0), uint32(0)
 		if state.Sensitive {
-			purpose, hints = 8, 1<<11
+			purpose, hints = ibusPassword, ibusPrivate
 		}
 		_ = i.call("SetContentType", purpose, hints)
 		i.sensitive = state.Sensitive
@@ -193,13 +221,14 @@ func (i *ibusInput) update() {
 		position := i.window.driver.AbsolutePositionForObject(object).Add(state.CaretPosition)
 		x, y := i.window.viewport.GetPos()
 		scale := i.window.canvas.Scale()
-		caret := [4]int32{int32(x) + int32(position.X*scale), int32(y) + int32((position.Y+state.CaretSize.Height)*scale), int32(max(1, state.CaretSize.Width*scale)), int32(max(1, state.CaretSize.Height*scale))}
+		caret := [4]int32{int32(min(math.MaxInt32, max(math.MinInt32, x))) + int32(position.X*scale), int32(min(math.MaxInt32, max(math.MinInt32, y))) + int32((position.Y+state.CaretSize.Height)*scale), int32(max(1, state.CaretSize.Width*scale)), int32(max(1, state.CaretSize.Height*scale))}
 		if caret != i.caret {
 			_ = i.call("SetCursorLocation", caret[0], caret[1], caret[2], caret[3])
 			i.caret = caret
 		}
 	}
 }
+
 func (i *ibusInput) listen() {
 	for {
 		var signal *dbus.Signal
@@ -211,16 +240,16 @@ func (i *ibusInput) listen() {
 		if signal == nil || i.closed.Load() {
 			return
 		}
-		if signal.Path != i.path || !strings.HasPrefix(signal.Name, ibusContext+".") {
+		if signal.Path != i.path || !strings.HasPrefix(signal.Name, ibusContext+ibusSeparator) {
 			continue
 		}
-		name := strings.TrimPrefix(signal.Name, ibusContext+".")
+		name := strings.TrimPrefix(signal.Name, ibusContext+ibusSeparator)
 		body := signal.Body
 		epoch := i.focusEpoch.Load()
 		var text string
 		var cursor uint32
 		var visible bool
-		if name == "CommitText" || name == "UpdatePreeditText" || name == "UpdatePreeditTextWithMode" {
+		if name == ibusCommitText || name == "UpdatePreeditText" || name == "UpdatePreeditTextWithMode" {
 			if len(body) == 0 {
 				continue
 			}
@@ -232,7 +261,7 @@ func (i *ibusInput) listen() {
 			if !ok {
 				continue
 			}
-			if name != "CommitText" {
+			if name != ibusCommitText {
 				if len(body) < 3 {
 					continue
 				}
@@ -245,7 +274,7 @@ func (i *ibusInput) listen() {
 				return
 			}
 			switch name {
-			case "CommitText":
+			case ibusCommitText:
 				i.receiver.CommitComposition(text)
 			case "UpdatePreeditText", "UpdatePreeditTextWithMode":
 				if visible {
@@ -258,28 +287,36 @@ func (i *ibusInput) listen() {
 			case "RequireSurroundingText":
 				i.cursor, i.anchor = -1, -1
 			case "DeleteSurroundingText":
-				if len(body) < 2 {
+				if !i.deleteSurroundingText(body) {
 					return
-				}
-				offset, ok := body[0].(int32)
-				count, valid := body[1].(uint32)
-				state := i.receiver.TextInputState()
-				if !ok || !valid || state.Sensitive || count > 1<<20 {
-					return
-				}
-				start := int64(state.Cursor) + int64(offset)
-				end := start + int64(count)
-				if start < 0 || end > int64(utf8.RuneCountInString(state.Text)) {
-					return
-				}
-				if editor, ok := i.receiver.(desktop.TextInputRangeEditor); ok {
-					editor.ReplaceTextRange("", int(start), int(end))
 				}
 			}
 			i.update()
 		}, false)
 	}
 }
+
+func (i *ibusInput) deleteSurroundingText(body []any) bool {
+	if len(body) < 2 {
+		return false
+	}
+	offset, ok := body[0].(int32)
+	count, valid := body[1].(uint32)
+	state := i.receiver.TextInputState()
+	if !ok || !valid || state.Sensitive || count > maxIBusTextBytes {
+		return false
+	}
+	start := int64(state.Cursor) + int64(offset)
+	end := start + int64(count)
+	if start < 0 || end > int64(utf8.RuneCountInString(state.Text)) {
+		return false
+	}
+	if editor, ok := i.receiver.(desktop.TextInputRangeEditor); ok {
+		editor.ReplaceTextRange("", int(start), int(end))
+	}
+	return true
+}
+
 func (i *ibusInput) close() {
 	if i.closed.Swap(true) {
 		return
@@ -290,6 +327,7 @@ func (i *ibusInput) close() {
 	_ = i.conn.Close()
 	ibusWindows.Delete(i.window)
 }
+
 func (w *window) cleanupIBus() {
 	if stored, ok := ibusWindows.Load(w); ok {
 		stored.(*ibusInput).close()

@@ -12,6 +12,16 @@ import (
 	"github.com/Uzer007-admin/granio/v3/canvas"
 )
 
+const (
+	maxCachedTextBytes = 2048
+	maxRetainedGlyphs  = 8192
+	maxResolvedGlyphs  = 128
+)
+
+const (
+	maxExactPixel = 1 << 20
+)
+
 // This file is the renderer-neutral half of the glyph atlas the GPU painters
 // draw text through. It decides where glyphs live, rasterises them and lays
 // strings out as one quad per glyph; each painter owns the texture itself and
@@ -138,18 +148,12 @@ func (a *GlyphAtlas) TextQuads(dst []GlyphQuad, text *canvas.Text, pos granio.Po
 		// Integral baselines translate exactly during vertical scrolling.
 		// Reposition fractional combining marks via the original rounding path.
 		if run.integral && exactPixelRange(originY) && exactPixelRange(run.y) {
-			dy := originY - run.y
-			for _, q := range run.quads {
-				q.Y1 += dy
-				q.Y2 += dy
-				dst = append(dst, q)
-			}
-			return dst, true
+			return appendShiftedQuads(dst, run, originY), true
 		}
 	}
 
 	var glyphs []PlacedGlyph
-	if len(key.text) > 2048 {
+	if len(key.text) > maxCachedTextBytes {
 		// Keep only visible placements. Even off-screen .notdef glyphs
 		// require the whole-run fallback, so inspect the complete input.
 		a.glyphScratch = a.glyphScratch[:0]
@@ -163,7 +167,7 @@ func (a *GlyphAtlas) TextQuads(dst []GlyphQuad, text *canvas.Text, pos granio.Po
 			}
 		})
 		glyphs = a.glyphScratch
-		if cap(glyphs) > 8192 {
+		if cap(glyphs) > maxRetainedGlyphs {
 			a.glyphScratch = nil
 		}
 		if !valid || !anyGlyph {
@@ -224,8 +228,18 @@ func (a *GlyphAtlas) TextQuads(dst []GlyphQuad, text *canvas.Text, pos granio.Po
 	}
 }
 
+func appendShiftedQuads(dst []GlyphQuad, run resolvedRun, originY float32) []GlyphQuad {
+	dy := originY - run.y
+	for _, q := range run.quads {
+		q.Y1 += dy
+		q.Y2 += dy
+		dst = append(dst, q)
+	}
+	return dst
+}
+
 // Keep coordinates well inside float32's exact integer range after addition.
-func exactPixelRange(v float32) bool { return v >= -1<<20 && v <= 1<<20 }
+func exactPixelRange(v float32) bool { return v >= -maxExactPixel && v <= maxExactPixel }
 
 type resolvedRun struct {
 	x, y, left, right float32
@@ -306,7 +320,7 @@ func (a *GlyphAtlas) shape(key shapedKey) ([]PlacedGlyph, bool) {
 	if e.ok {
 		cost += int64(len(a.glyphScratch)) * int64(unsafe.Sizeof(PlacedGlyph{}))
 	}
-	if cost > shapedBudget/4 || cap(a.glyphScratch) > 8192 {
+	if cost > shapedBudget/4 || cap(a.glyphScratch) > maxRetainedGlyphs {
 		// Avoid a second copy, and release oversized scratch space after use.
 		glyphs := a.glyphScratch
 		a.glyphScratch = nil
@@ -318,7 +332,7 @@ func (a *GlyphAtlas) shape(key shapedKey) ([]PlacedGlyph, bool) {
 	if e.ok {
 		// New short labels normally need only the resolved quads. Retain
 		// placements if a second view needs them, e.g. on horizontal scroll.
-		if _, seen := a.resolved[key]; !seen && len(a.glyphScratch) <= 128 {
+		if _, seen := a.resolved[key]; !seen && len(a.glyphScratch) <= maxResolvedGlyphs {
 			return a.glyphScratch, true
 		}
 		e.glyphs = make([]PlacedGlyph, len(a.glyphScratch))
@@ -519,7 +533,7 @@ type glyphKey struct {
 }
 
 func newGlyphKey(face *font.Face, gid font.GID, fontSize, pixScale float32, sub int) glyphKey {
-	return glyphKey{face: face, gid: gid, size: int32(fontSize * pixScale * 64), sub: sub}
+	return glyphKey{face: face, gid: gid, size: int32(fontSize * pixScale * subpixelUnits), sub: sub}
 }
 
 // subpixelSteps is how many horizontal positions within a device pixel a glyph

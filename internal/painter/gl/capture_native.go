@@ -17,6 +17,16 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 )
 
+const (
+	unpackRowLength     = 0x0CF2
+	unpackSkipRows      = 0x0CF3
+	unpackSkipPixels    = 0x0CF4
+	unpackBufferBinding = 0x88EF
+	unpackBufferTarget  = 0x88EC
+	glViewport          = 0x0BA2
+	glReadBuffer        = 0x0C02
+)
+
 type captureProcedures interface {
 	material.Procedures
 	readback.Procedures
@@ -53,45 +63,47 @@ func newCaptureBackend(p *painter) (captureBackend, error) {
 	if err != nil && !errors.Is(err, material.ErrUnsupported) {
 		return nil, err
 	}
-	return &nativeCapture{api: api, reader: reader, device: device, maximum: context.MaxTextureSize,
+	return &nativeCapture{
+		api: api, reader: reader, device: device, maximum: context.MaxTextureSize,
 		desktop:      context.API == capabilities.OpenGL,
 		unpackRows:   context.API == capabilities.OpenGL || context.AtLeast(3, 0) || context.HasExtension("GL_EXT_unpack_subimage"),
 		unpackBuffer: context.API == capabilities.OpenGL && (context.AtLeast(2, 1) || context.HasExtension("GL_ARB_pixel_buffer_object") || context.HasExtension("GL_EXT_pixel_buffer_object")) || context.API == capabilities.OpenGLES && (context.AtLeast(3, 0) || context.HasExtension("GL_NV_pixel_buffer_object")),
-		painter:      p}, nil
+		painter:      p,
+	}, nil
 }
 
 // The draw callback may upload freshly generated CPU textures. The host's
 // unpack layout/PBO must not reinterpret their Go pointers or row strides.
 func (n *nativeCapture) draw(draw func()) {
 	var saved [5]int32
-	n.api.GetIntegerv(0x0CF5, &saved[0]) // UNPACK_ALIGNMENT
+	n.api.GetIntegerv(unpackAlignment, &saved[0]) // UNPACK_ALIGNMENT
 	if n.unpackRows {
-		n.api.GetIntegerv(0x0CF2, &saved[1]) // UNPACK_ROW_LENGTH
-		n.api.GetIntegerv(0x0CF3, &saved[2]) // UNPACK_SKIP_ROWS
-		n.api.GetIntegerv(0x0CF4, &saved[3]) // UNPACK_SKIP_PIXELS
+		n.api.GetIntegerv(unpackRowLength, &saved[1])  // UNPACK_ROW_LENGTH
+		n.api.GetIntegerv(unpackSkipRows, &saved[2])   // UNPACK_SKIP_ROWS
+		n.api.GetIntegerv(unpackSkipPixels, &saved[3]) // UNPACK_SKIP_PIXELS
 	}
 	if n.unpackBuffer {
-		n.api.GetIntegerv(0x88EF, &saved[4])
+		n.api.GetIntegerv(unpackBufferBinding, &saved[4])
 	}
 	defer func() {
-		n.api.PixelStorei(0x0CF5, saved[0])
+		n.api.PixelStorei(unpackAlignment, saved[0])
 		if n.unpackRows {
-			n.api.PixelStorei(0x0CF2, saved[1])
-			n.api.PixelStorei(0x0CF3, saved[2])
-			n.api.PixelStorei(0x0CF4, saved[3])
+			n.api.PixelStorei(unpackRowLength, saved[1])
+			n.api.PixelStorei(unpackSkipRows, saved[2])
+			n.api.PixelStorei(unpackSkipPixels, saved[3])
 		}
 		if n.unpackBuffer {
-			n.api.BindBuffer(0x88EC, uint32(saved[4]))
+			n.api.BindBuffer(unpackBufferTarget, uint32(saved[4])) //gosec:disable G115 -- GL возвращает тот же 32-битный идентификатор через GLint.
 		}
 	}()
-	n.api.PixelStorei(0x0CF5, 1)
+	n.api.PixelStorei(unpackAlignment, 1)
 	if n.unpackRows {
-		n.api.PixelStorei(0x0CF2, 0)
-		n.api.PixelStorei(0x0CF3, 0)
-		n.api.PixelStorei(0x0CF4, 0)
+		n.api.PixelStorei(unpackRowLength, 0)
+		n.api.PixelStorei(unpackSkipRows, 0)
+		n.api.PixelStorei(unpackSkipPixels, 0)
 	}
 	if n.unpackBuffer {
-		n.api.BindBuffer(0x88EC, 0)
+		n.api.BindBuffer(unpackBufferTarget, 0)
 	}
 	draw()
 }
@@ -100,7 +112,7 @@ func captureSize(c granio.Canvas) (width, height, bytes int, err error) {
 	size := c.Size()
 	width, height = c.PixelCoordinateForPosition(granio.NewPos(size.Width, size.Height))
 	bytes, err = readback.RGBA8Size(width, height)
-	return
+	return width, height, bytes, err
 }
 
 func (n *nativeCapture) Capture(c granio.Canvas, draw func()) (image.Image, error) {
@@ -123,7 +135,7 @@ func (n *nativeCapture) Capture(c granio.Canvas, draw func()) (image.Image, erro
 			return nil, fmt.Errorf("GL capture: drawable %dx%d is smaller than %dx%d", fw, fh, width, height)
 		}
 		var viewport [4]int32
-		n.api.GetIntegerv(0x0BA2, &viewport[0])
+		n.api.GetIntegerv(glViewport, &viewport[0])
 		defer n.api.Viewport(viewport[0], viewport[1], viewport[2], viewport[3])
 		n.draw(draw)
 		return n.Read(c, back)
@@ -178,11 +190,14 @@ func (p *painter) ReadBackRGBA(width, height int, pixels []byte) error {
 
 func (n *nativeCapture) readInto(width, height int, source uint32, pixels []byte) error {
 	if n.desktop {
-		api := n.api.(interface{ ReadBuffer(uint32) })
+		api, ok := n.api.(interface{ ReadBuffer(uint32) })
+		if !ok {
+			return capabilities.ErrNoContext
+		}
 		var previous int32
-		n.api.GetIntegerv(0x0C02, &previous)
+		n.api.GetIntegerv(glReadBuffer, &previous)
 		api.ReadBuffer(source)
-		defer api.ReadBuffer(uint32(previous))
+		defer api.ReadBuffer(uint32(previous)) //gosec:disable G115 -- Восстанавливаем биты GLenum, считанные через GLint.
 	}
 	return n.reader.ReadRGBA8(0, 0, width, height, pixels)
 }

@@ -17,6 +17,7 @@ func (o *atspiTextObject) GetTextBeforeOffset(offset int32, boundary uint32) (st
 	}
 	return o.GetTextAtOffset(a-1, boundary)
 }
+
 func (o *atspiTextObject) GetTextAfterOffset(offset int32, boundary uint32) (string, int32, int32, *dbus.Error) {
 	_, _, b, err := o.GetTextAtOffset(offset, boundary)
 	if err != nil {
@@ -24,25 +25,32 @@ func (o *atspiTextObject) GetTextAfterOffset(offset int32, boundary uint32) (str
 	}
 	return o.GetTextAtOffset(b, boundary)
 }
+
 func (o *atspiTextObject) GetAttributeRun(offset int32, includeDefaults bool) (map[string]string, int32, int32, *dbus.Error) {
 	e, err := o.element()
 	return map[string]string{}, 0, int32(utf8.RuneCountInString(e.node.value)), err
 }
+
 func (o *atspiTextObject) GetAttributes(offset int32) (map[string]string, int32, int32, *dbus.Error) {
 	return o.GetAttributeRun(offset, false)
 }
+
 func (o *atspiTextObject) GetAttributeValue(offset int32, name string) (string, *dbus.Error) {
 	return "", nil
 }
+
 func (o *atspiTextObject) GetDefaultAttributes() (map[string]string, *dbus.Error) {
 	return map[string]string{}, nil
 }
+
 func (o *atspiTextObject) GetDefaultAttributeSet() (map[string]string, *dbus.Error) {
 	return map[string]string{}, nil
 }
+
 func (o *atspiTextObject) GetCharacterExtents(offset int32, coordinates uint32) (atspiRectangle, *dbus.Error) {
 	return o.GetRangeExtents(offset, offset+1, coordinates)
 }
+
 func (o *atspiTextObject) GetRangeExtents(start, end int32, coordinates uint32) (atspiRectangle, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -85,6 +93,7 @@ func (o *atspiTextObject) GetRangeExtents(start, end int32, coordinates uint32) 
 	}
 	return result, nil
 }
+
 func (o *atspiTextObject) GetOffsetAtPoint(x, y int32, coordinates uint32) (int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {

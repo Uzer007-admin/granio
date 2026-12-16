@@ -44,13 +44,16 @@ type winIME struct {
 	tsfComposing    bool
 	preTranslate    bool
 }
-type imePoint struct{ X, Y int32 }
-type imeRect struct{ Left, Top, Right, Bottom int32 }
-type imeCandidateForm struct {
-	Index, Style uint32
-	Point        imePoint
-	Area         imeRect
-}
+type (
+	imePoint         struct{ X, Y int32 }
+	imeRect          struct{ Left, Top, Right, Bottom int32 }
+	imeCandidateForm struct {
+		Index, Style uint32
+		Point        imePoint
+		Area         imeRect
+	}
+)
+
 type imeCompositionForm struct {
 	Style uint32
 	Point imePoint

@@ -14,6 +14,14 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 )
 
+const (
+	statsDecimalScale = 10
+)
+
+const (
+	statsTimePrecision = 10 * time.Microsecond
+)
+
 // glDebug turns on periodic draw statistics: what a frame costs, what it is
 // made of, and how much of it the glyph batch carries.
 var glDebug = os.Getenv("FYNE_GL_DEBUG") != ""
@@ -83,7 +91,7 @@ func (p *painter) report(now time.Time) {
 		"new textures/frame: %s",
 		size.Width, size.Height,
 		float64(s.frames)/now.Sub(s.since).Seconds(),
-		(s.paint / time.Duration(s.frames)).Round(10*time.Microsecond),
+		(s.paint / time.Duration(s.frames)).Round(statsTimePrecision),
 		perFrame(s.draws, s.frames), breakdown(s.byType, s.frames),
 		perFrame(s.batches, s.frames), perFrame(s.quads, s.frames),
 		breakdown(s.textures, s.frames))
@@ -132,5 +140,5 @@ func breakdown(m map[reflect.Type]int, frames int) string {
 
 // perFrame formats v/frames to one decimal, dropping a trailing ".0".
 func perFrame(v, frames int) string {
-	return strconv.FormatFloat(math.Round(float64(v)/float64(frames)*10)/10, 'f', -1, 64)
+	return strconv.FormatFloat(math.Round(float64(v)/float64(frames)*statsDecimalScale)/statsDecimalScale, 'f', -1, 64)
 }

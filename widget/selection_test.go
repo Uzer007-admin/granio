@@ -26,8 +26,8 @@ func TestListMultipleSelectionToggleRangeAndCallbacks(t *testing.T) {
 	require.Equal(t, []int{3, 5}, list.Selected())
 	require.Equal(t, []int{1, 3, 4, 5}, added)
 	require.Equal(t, []int{1, 4}, removed)
-	copy := list.Selected()
-	copy[0] = 9
+	selected := list.Selected()
+	selected[0] = 9
 	require.Equal(t, []int{3, 5}, list.Selected())
 	list.TypedShortcut(&granio.ShortcutSelectAll{})
 	require.Len(t, list.Selected(), 10)

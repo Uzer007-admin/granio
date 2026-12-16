@@ -5,6 +5,16 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	minFormWidth = 240
+)
+
+const (
+	labelFraction  = .36
+	baseLabelWidth = 180
+	baseLabelFont  = 14
+)
+
 func thComponent(th granio.Theme) (granio.ComponentTheme, bool) {
 	provider, ok := th.(granio.ComponentTheme)
 	return provider, ok
@@ -22,7 +32,10 @@ func (f *Form) updateWrappedHelper(item *FormItem) {
 		item.helperWrapped = NewRichTextWithText("")
 		item.helperWrapped.Wrapping = granio.TextWrapWord
 	}
-	segment := item.helperWrapped.Segments[0].(*TextSegment)
+	segment, ok := item.helperWrapped.Segments[0].(*TextSegment)
+	if !ok {
+		return
+	}
 	segment.Text = item.helperOutput.Text
 	segment.Style.TextRole = granio.TextRoleCaption
 	segment.Style.ColorName = theme.ColorNamePlaceHolder
@@ -43,10 +56,10 @@ func (f *Form) updateWrappedHelper(item *FormItem) {
 // replaced, so focus, binding and selection survive a profile change.
 type modernFormLayout struct{ form *Form }
 
-func (l modernFormLayout) columns(objects []granio.CanvasObject, width float32) (float32, float32) {
+func (l modernFormLayout) columns(_ []granio.CanvasObject, width float32) (labelWidth, fieldWidth float32) {
 	th := l.form.Theme()
 	pad := th.Size(theme.SizeNamePadding)
-	label := min(width*.36, 180*th.Size(theme.SizeNameText)/14)
+	label := min(width*labelFraction, baseLabelWidth*th.Size(theme.SizeNameText)/baseLabelFont)
 	return max(0, label), max(0, width-label-pad)
 }
 
@@ -82,9 +95,9 @@ func (l modernFormLayout) Layout(objects []granio.CanvasObject, size granio.Size
 }
 
 func (l modernFormLayout) MinSize(objects []granio.CanvasObject) granio.Size {
-	minimum := float32(240)
+	minimum := float32(minFormWidth)
 	for i := 1; i < len(objects); i += 2 {
-		minimum = max(minimum, objects[i].MinSize().Width/.64)
+		minimum = max(minimum, objects[i].MinSize().Width/(1-labelFraction))
 	}
 	result := l.measure(objects, max(minimum, l.form.itemGrid.Size().Width), false)
 	result.Width = minimum

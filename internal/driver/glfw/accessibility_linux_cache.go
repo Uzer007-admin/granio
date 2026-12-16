@@ -8,8 +8,10 @@ import (
 	"github.com/Uzer007-admin/dbus/v5"
 )
 
-const atspiCache = "org.a11y.atspi.Cache"
-const atspiCachePath = dbus.ObjectPath("/org/a11y/atspi/cache")
+const (
+	atspiCache     = "org.a11y.atspi.Cache"
+	atspiCachePath = dbus.ObjectPath("/org/a11y/atspi/cache")
+)
 
 // The post-2015 protocol carries indices/counts, not an eagerly expanded child
 // array. A virtual collection remains lazy even during the initial bulk query.
@@ -58,6 +60,7 @@ func (o *atspiCacheObject) item(path dbus.ObjectPath) (atspiCacheItem, *dbus.Err
 	}
 	return atspiCacheItem{o.manager.reference(path), o.manager.reference(atspiRoot), parent, index, int32(count), interfaces, e.node.name, role, "", states}, nil
 }
+
 func (o *atspiCacheObject) GetItems() ([]atspiCacheItem, *dbus.Error) {
 	o.manager.mu.RLock()
 	paths := make([]dbus.ObjectPath, 0, len(o.manager.elements))
@@ -75,12 +78,14 @@ func (o *atspiCacheObject) GetItems() ([]atspiCacheItem, *dbus.Error) {
 	}
 	return items, nil
 }
+
 func (o *atspiCacheObject) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	if iface == atspiCache && name == "version" {
 		return dbus.MakeVariant(uint32(1)), nil
 	}
 	return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", nil)
 }
+
 func (o *atspiCacheObject) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
 	return map[string]dbus.Variant{"version": dbus.MakeVariant(uint32(1))}, nil
 }

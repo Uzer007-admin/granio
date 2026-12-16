@@ -11,6 +11,21 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	rowSizeIncrement  = 173
+	statusColumnWidth = 150
+)
+
+const (
+	bytesPerKiB     = 1024
+	sizeColumnWidth = 140
+)
+
+const (
+	nameColumnID   = "name"
+	statusColumnID = "status"
+)
+
 type galleryDataRow struct {
 	name, status string
 	size         int
@@ -29,55 +44,57 @@ func (s *galleryDataSource) Value(row, col string) string {
 	}
 	r := s.rows[i]
 	switch col {
-	case "name":
+	case nameColumnID:
 		return r.name
-	case "status":
+	case statusColumnID:
 		return r.status
 	case "size":
 		return strconv.Itoa(r.size)
 	}
 	return ""
 }
+
 func (s *galleryDataSource) SetValue(row, col, value string) error {
 	i, ok := s.indexes[row]
 	if !ok {
 		return widget.ErrDataGridCell
 	}
 	switch col {
-	case "name":
+	case nameColumnID:
 		s.rows[i].name = value
-	case "status":
+	case statusColumnID:
 		s.rows[i].status = value
 	default:
 		return widget.ErrDataGridReadOnly
 	}
 	return nil
 }
+
 func galleryDataGrid() granio.CanvasObject {
-	source := &galleryDataSource{indexes: make(map[string]int, 10000)}
+	source := &galleryDataSource{indexes: make(map[string]int, galleryRowCount)}
 	statuses := []string{"Готово", "Ожидает", "Проверка"}
-	for i := 0; i < 10000; i++ {
+	for i := 0; i < galleryRowCount; i++ {
 		id := fmt.Sprintf("row-%05d", i)
 		source.indexes[id] = i
 		source.ids = append(source.ids, id)
-		source.rows = append(source.rows, galleryDataRow{name: fmt.Sprintf("Документ %05d · Русский", i), status: statuses[i%len(statuses)], size: 1024 + i*173})
+		source.rows = append(source.rows, galleryDataRow{name: fmt.Sprintf("Документ %05d · Русский", i), status: statuses[i%len(statuses)], size: bytesPerKiB + i*rowSizeIncrement})
 	}
 	grid, err := widget.NewDataGrid([]widget.DataGridColumn{
-		{ID: "name", Title: "Название", Width: 310, Editable: true, Validate: func(v string) error {
+		{ID: nameColumnID, Title: "Название", Width: nameWidth, Editable: true, Validate: func(v string) error {
 			if strings.TrimSpace(v) == "" {
-				return errors.New("Название не должно быть пустым")
+				return errors.New("название не должно быть пустым")
 			}
 			return nil
 		}},
-		{ID: "status", Title: "Статус", Width: 150, Editable: true, Validate: func(v string) error {
+		{ID: statusColumnID, Title: "Статус", Width: statusColumnWidth, Editable: true, Validate: func(v string) error {
 			for _, status := range statuses {
 				if v == status {
 					return nil
 				}
 			}
-			return errors.New("Допустимо: Готово, Ожидает, Проверка")
+			return errors.New("выберите «Готово», «Ожидает» или «Проверка»")
 		}},
-		{ID: "size", Title: "Размер, байт", Width: 140, Compare: func(a, b string) int {
+		{ID: "size", Title: "Размер, байт", Width: sizeColumnWidth, Compare: func(a, b string) int {
 			x, _ := strconv.Atoi(a)
 			y, _ := strconv.Atoi(b)
 			if x < y {
@@ -104,14 +121,14 @@ func galleryDataGrid() granio.CanvasObject {
 	filter.OnChanged = func(value string) {
 		query := strings.ToLower(strings.TrimSpace(value))
 		_ = grid.SetFilter(func(id string) bool {
-			return strings.Contains(strings.ToLower(source.Value(id, "name")+" "+source.Value(id, "status")), query)
+			return strings.Contains(strings.ToLower(source.Value(id, nameColumnID)+" "+source.Value(id, statusColumnID)), query)
 		})
 		status.SetText(fmt.Sprintf("Строк представления с группами: %d", grid.ViewRowCount()))
 	}
 	group := widget.NewSelect([]string{"Без группировки", "По статусу"}, func(value string) {
 		column := ""
 		if value == "По статусу" {
-			column = "status"
+			column = statusColumnID
 		}
 		_ = grid.SetGroupColumn(column)
 	})

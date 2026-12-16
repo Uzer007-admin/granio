@@ -10,6 +10,10 @@ import (
 )
 
 const (
+	maxBackgroundShare = 8
+)
+
+const (
 	bitmapCacheEntries = 256
 	bitmapCacheBytes   = 4 << 20
 )
@@ -41,7 +45,7 @@ func bitmapColor(c color.Color) color.RGBA64 {
 		return color.RGBA64{}
 	}
 	r, g, b, a := c.RGBA()
-	return color.RGBA64{R: uint16(r), G: uint16(g), B: uint16(b), A: uint16(a)}
+	return color.RGBA64{R: uint16(r & 0xffff), G: uint16(g & 0xffff), B: uint16(b & 0xffff), A: uint16(a & 0xffff)}
 }
 
 type cachedBitmap struct {
@@ -77,12 +81,12 @@ func (c *bitmapCache) add(key any, pixels image.Image) {
 	default:
 		return
 	}
-	if key != key { // NaN keys cannot be removed from a Go map.
+	if key != key { //nolint:revive // Составной ключ с NaN нельзя удалить из map.
 		return
 	}
 	if label, ok := key.(textBitmapKey); ok {
 		bytes += len(label.text)
-	} else if bytes > bitmapCacheBytes/8 {
+	} else if bytes > bitmapCacheBytes/maxBackgroundShare {
 		// Leave room for the visible labels even with a large panel.
 		return
 	}
@@ -94,7 +98,11 @@ func (c *bitmapCache) add(key any, pixels image.Image) {
 	}
 	for len(c.items) >= bitmapCacheEntries || c.bytes+bytes > bitmapCacheBytes {
 		tail := c.order.Back()
-		old := c.order.Remove(tail).(cachedBitmap)
+		old, ok := c.order.Remove(tail).(cachedBitmap)
+		if !ok {
+			*c = bitmapCache{}
+			return
+		}
 		delete(c.items, old.key)
 		c.bytes -= old.bytes
 	}

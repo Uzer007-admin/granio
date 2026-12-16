@@ -21,6 +21,11 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/async"
 )
 
+type clientTitleBarState struct {
+	clientTitleBar       desktop.ClientTitleBarOptions
+	clientTitleBarActive bool
+}
+
 var _ desktop.ClientTitleBarWindow = (*window)(nil)
 
 func (w *window) SetClientTitleBar(options desktop.ClientTitleBarOptions) error {

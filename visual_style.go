@@ -10,6 +10,7 @@ import (
 // TextStyle; it does not reinterpret a low-level canvas.Text's explicit size.
 type TextRole uint8
 
+// Роли типографики.
 const (
 	TextRoleDefault TextRole = iota
 	TextRoleBody
@@ -20,18 +21,23 @@ const (
 	TextRoleCode
 )
 
+// TypographyStyle задаёт размер и начертание текста.
 type TypographyStyle struct {
 	Size, LineSpacing float32
 	Style             TextStyle
 	Font              Resource
 }
+
+// TypographyTheme предоставляет параметры текста для каждой роли.
 type TypographyTheme interface {
 	Theme
 	Typography(TextRole) TypographyStyle
 }
 
+// MotionRole определяет назначение анимации.
 type MotionRole uint8
 
+// Виды анимированных переходов.
 const (
 	MotionHover MotionRole = iota
 	MotionPressed
@@ -39,11 +45,14 @@ const (
 	MotionNavigation
 )
 
+// MotionSpec описывает параметры одного перехода.
 type MotionSpec struct {
 	Duration time.Duration
 	Curve    AnimationCurve
 	Disabled bool
 }
+
+// MotionTheme задаёт переходы для разных действий пользователя.
 type MotionTheme interface {
 	Theme
 	Motion(MotionRole) MotionSpec
@@ -53,6 +62,7 @@ type MotionTheme interface {
 // suppresses hover/pressed; error and keyboard focus retain separate outlines.
 type VisualState uint16
 
+// Независимые признаки состояния элемента.
 const (
 	VisualHovered VisualState = 1 << iota
 	VisualPressed
@@ -64,8 +74,10 @@ const (
 	VisualInactive
 )
 
+// ComponentKind определяет тип оформляемого элемента.
 type ComponentKind uint8
 
+// Типы оформляемых элементов.
 const (
 	ComponentButton ComponentKind = iota
 	ComponentInput
@@ -76,10 +88,13 @@ const (
 	ComponentSelection
 )
 
+// ComponentStyle задаёт оформление элемента с учётом его состояния.
 type ComponentStyle struct {
 	Background, Foreground, Border, Focus          color.Color
 	Radius, BorderWidth, FocusWidth, MinimumHeight float32
 }
+
+// ComponentTheme предоставляет оформление элементов по типу и состоянию.
 type ComponentTheme interface {
 	Theme
 	ComponentStyle(ComponentKind, VisualState, ThemeVariant) ComponentStyle
@@ -116,8 +131,10 @@ type ControlOpticsTheme interface {
 	ControlOptics(ComponentKind, ThemeVariant) (transparency, blurRadius float32, explicit bool)
 }
 
+// SurfaceRole определяет назначение поверхности.
 type SurfaceRole uint8
 
+// Назначение поверхностей.
 const (
 	SurfaceWindow SurfaceRole = iota
 	SurfaceContent
@@ -132,6 +149,8 @@ type MaterialStyle struct {
 	Tint, Fallback                               color.Color
 	Opaque                                       bool
 }
+
+// MaterialTheme задаёт свойства материалов для разных поверхностей.
 type MaterialTheme interface {
 	Theme
 	MaterialStyle(SurfaceRole, ThemeVariant) MaterialStyle

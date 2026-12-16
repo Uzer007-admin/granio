@@ -10,6 +10,7 @@ import (
 // ranges on Windows and Linux, and Command toggles on macOS.
 type SelectionMode int
 
+// Режимы выделения элементов.
 const (
 	SelectionSingle SelectionMode = iota
 	SelectionMultiple

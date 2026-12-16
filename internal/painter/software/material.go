@@ -11,6 +11,12 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/scale"
 )
 
+const (
+	halfCell     = 128
+	cellScale    = 256
+	roundChannel = 127
+)
+
 type blurRGB struct{ r, g, b uint8 }
 
 type softwareMaterialKey struct {
@@ -49,7 +55,7 @@ func (p *FramePainter) paintMaterial(m *canvas.Material, pos granio.Position) {
 	allowed := m.EffectsAllowed()
 	if allowed && m.CanPaintTint() {
 		drawRectangle(p.canvas, m.TintRectangle(), pos, p.frame, p.clip)
-		if m.Tint.A == 255 {
+		if m.Tint.A == 0xff {
 			m.SetEffect(canvas.MaterialOpaque)
 		} else {
 			m.SetEffect(canvas.MaterialTint)
@@ -76,7 +82,7 @@ func (p *FramePainter) paintMaterial(m *canvas.Material, pos granio.Position) {
 	drawRectangle(p.canvas, fallback, pos, p.frame, p.clip)
 	_, _, _, alpha := fallback.FillColor.RGBA()
 	mode := canvas.MaterialOpaque
-	if alpha < 65535 {
+	if alpha < 0xffff {
 		mode = canvas.MaterialTint
 	}
 	m.SetEffect(mode)
@@ -102,9 +108,9 @@ func (s *softwareMaterial) draw(p *FramePainter, m *canvas.Material, shape, draw
 				c := p.frame.NRGBAAt((3*x0+x1)/4, (y0+3*y1)/4)
 				d := p.frame.NRGBAAt((x0+3*x1)/4, (y0+3*y1)/4)
 				row[x] = blurRGB{
-					uint8((uint32(a.R) + uint32(b.R) + uint32(c.R) + uint32(d.R) + 2) >> 2),
-					uint8((uint32(a.G) + uint32(b.G) + uint32(c.G) + uint32(d.G) + 2) >> 2),
-					uint8((uint32(a.B) + uint32(b.B) + uint32(c.B) + uint32(d.B) + 2) >> 2),
+					uint8(((uint32(a.R) + uint32(b.R) + uint32(c.R) + uint32(d.R) + 2) >> 2) & 0xff),
+					uint8(((uint32(a.G) + uint32(b.G) + uint32(c.G) + uint32(d.G) + 2) >> 2) & 0xff),
+					uint8(((uint32(a.B) + uint32(b.B) + uint32(c.B) + uint32(d.B) + 2) >> 2) & 0xff),
 				}
 			}
 		}
@@ -123,7 +129,7 @@ func (s *softwareMaterial) draw(p *FramePainter, m *canvas.Material, shape, draw
 	}
 	tint := m.Tint
 	tintAlpha := uint32(tint.A)
-	blurMix := uint32(min(255, radius*255/float32(step)))
+	blurMix := uint32(min(0xff, radius*0xff/float32(step)))
 	for y := drawable.Min.Y; y < drawable.Max.Y; y++ {
 		sy := sampleBlur(y-source.Min.Y, step, h)
 		row0, row1 := s.pixels[int(sy.lo)*w:][:w], s.pixels[int(sy.hi)*w:][:w]
@@ -151,6 +157,9 @@ func resizeScratch[T any](buf []T, length int) []T {
 }
 
 func blurRows(dst, src []blurRGB, length, rows, radius, skip, stride int) {
+	if radius < 0 || radius > (math.MaxInt32-1)/2 {
+		return
+	}
 	size := uint32(2*radius + 1)
 	for row := range rows {
 		offset := row * stride
@@ -160,7 +169,7 @@ func blurRows(dst, src []blurRGB, length, rows, radius, skip, stride int) {
 			sr, sg, sb = sr+uint32(c.r), sg+uint32(c.g), sb+uint32(c.b)
 		}
 		for i := range length {
-			dst[offset+i*skip] = blurRGB{uint8(sr / size), uint8(sg / size), uint8(sb / size)}
+			dst[offset+i*skip] = blurRGB{uint8((sr / size) & 0xff), uint8((sg / size) & 0xff), uint8((sb / size) & 0xff)}
 			in := src[offset+min(i+radius+1, length-1)*skip]
 			out := src[offset+max(i-radius, 0)*skip]
 			sr, sg, sb = sr+uint32(in.r)-uint32(out.r), sg+uint32(in.g)-uint32(out.g), sb+uint32(in.b)-uint32(out.b)
@@ -169,37 +178,37 @@ func blurRows(dst, src []blurRGB, length, rows, radius, skip, stride int) {
 }
 
 func sampleBlur(pixel, step, count int) blurSample {
-	cell := (2*pixel + 1 - step) * 128 / step
-	cell = max(0, min(cell, (count-1)*256))
-	i := cell >> 8
-	return blurSample{lo: int32(i), hi: int32(min(i+1, count-1)), weight: uint32(cell & 255)}
+	cell := (2*pixel + 1 - step) * halfCell / step
+	cell = max(0, min(cell, (count-1)*cellScale))
+	i := cell >> channelShift
+	return blurSample{lo: int32(i & math.MaxInt32), hi: int32(min(i+1, count-1) & math.MaxInt32), weight: uint32(cell & 0xff)}
 }
 
 func interpolateBlur(a, b, c, d uint8, x, y uint32) uint32 {
-	top := uint32(a)*(256-x) + uint32(b)*x
-	bottom := uint32(c)*(256-x) + uint32(d)*x
-	return (top*(256-y) + bottom*y + 32768) >> 16
+	top := uint32(a)*(cellScale-x) + uint32(b)*x
+	bottom := uint32(c)*(cellScale-x) + uint32(d)*x
+	return (top*(cellScale-y) + bottom*y + cellScale*halfCell) >> (2 * channelShift)
 }
 
 func mixBlurPixel(original uint8, filtered uint32, tint uint8, blurMix, tintAlpha, coverage uint32) uint8 {
 	original32 := uint32(original)
-	if blurMix != 255 {
-		filtered = (filtered*blurMix + original32*(255-blurMix) + 127) / 255
+	if blurMix != 0xff {
+		filtered = (filtered*blurMix + original32*(0xff-blurMix) + roundChannel) / 0xff
 	}
 	if tintAlpha != 0 {
-		filtered = (filtered*(255-tintAlpha) + uint32(tint)*tintAlpha + 127) / 255
+		filtered = (filtered*(0xff-tintAlpha) + uint32(tint)*tintAlpha + roundChannel) / 0xff
 	}
-	if coverage == 255 {
-		return uint8(filtered)
+	if coverage == 0xff {
+		return uint8(filtered & 0xff)
 	}
-	return uint8((filtered*coverage + original32*(255-coverage) + 127) / 255)
+	return uint8(((filtered*coverage + original32*(0xff-coverage) + roundChannel) / 0xff) & 0xff)
 }
 
-func (s *softwareMaterial) prepareMask(size image.Point, r granio.CornerRadii, scale float32) {
-	r.TopLeft *= scale
-	r.TopRight *= scale
-	r.BottomLeft *= scale
-	r.BottomRight *= scale
+func (s *softwareMaterial) prepareMask(size image.Point, r granio.CornerRadii, pixelScale float32) {
+	r.TopLeft *= pixelScale
+	r.TopRight *= pixelScale
+	r.BottomLeft *= pixelScale
+	r.BottomRight *= pixelScale
 	r = r.Normalized(granio.NewSize(float32(size.X), float32(size.Y)))
 	key := blurMaskKey{size, r}
 	if key == s.shape {
@@ -207,7 +216,7 @@ func (s *softwareMaterial) prepareMask(size image.Point, r granio.CornerRadii, s
 	}
 	s.mask = resizeScratch(s.mask, size.X*size.Y)
 	for i := range s.mask {
-		s.mask[i] = 255
+		s.mask[i] = 0xff
 	}
 	maskCorner := func(radius float32, right, bottom bool) {
 		if radius <= 0 {
@@ -227,7 +236,7 @@ func (s *softwareMaterial) prepareMask(size image.Point, r granio.CornerRadii, s
 					if bottom {
 						row = size.Y - 1 - y
 					}
-					s.mask[row*size.X+col] = uint8(alpha*255 + 0.5)
+					s.mask[row*size.X+col] = uint8(alpha*0xff + 0.5)
 				}
 			}
 		}

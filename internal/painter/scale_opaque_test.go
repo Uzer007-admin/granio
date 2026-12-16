@@ -17,7 +17,7 @@ func TestScaleOpaqueRows(t *testing.T) {
 		crop := src.SubImage(image.Rect(-5, 9, sw-5, sh+9)).(*image.RGBA)
 		for y := range sh {
 			for x := range sw {
-				crop.SetRGBA(x-5, y+9, color.RGBA{R: uint8(x * y), G: uint8(71*x - y), B: uint8((x + y) % 2 * 255), A: 255})
+				crop.SetRGBA(x-5, y+9, color.RGBA{R: uint8((x * y) & 0xff), G: uint8((71*x - y) & 0xff), B: uint8(((x + y) % 2 * 255) & 0xff), A: 255})
 			}
 		}
 		nr := &image.NRGBA{Pix: crop.Pix, Stride: crop.Stride, Rect: crop.Rect}

@@ -22,7 +22,7 @@ func (t *Tree) SetSelection(ids []TreeNodeID) {
 	if t.SelectionMode != SelectionMultiple && len(next) > 1 {
 		next = next[len(next)-1:]
 	}
-	t.setSelection(next)
+	t.applySelection(next)
 }
 
 // SelectAll selects all currently expanded nodes.
@@ -35,7 +35,7 @@ func (t *Tree) SelectAll() {
 	for i, row := range rows {
 		ids[i] = row.id
 	}
-	t.setSelection(ids)
+	t.applySelection(ids)
 }
 
 // SelectRange selects an inclusive range in the visible tree order.
@@ -44,12 +44,23 @@ func (t *Tree) SelectRange(first, last TreeNodeID) {
 		t.Select(last)
 		return
 	}
-	t.setSelection(t.selectionSpan(first, last))
+	t.applySelection(t.selectionSpan(first, last))
+}
+
+func (t *Tree) contentRenderer() *treeContentRenderer {
+	r, ok := cache.Renderer(t).(*treeRenderer)
+	if !ok || r.content == nil {
+		return nil
+	}
+	content, _ := cache.Renderer(r.content).(*treeContentRenderer)
+	return content
 }
 
 func (t *Tree) selectionRows() []treeRow {
-	r := cache.Renderer(t).(*treeRenderer)
-	content := cache.Renderer(r.content).(*treeContentRenderer)
+	content := t.contentRenderer()
+	if content == nil {
+		return nil
+	}
 	content.prepareGeometry()
 	return content.rows
 }
@@ -86,7 +97,7 @@ func (t *Tree) isSelected(id TreeNodeID) bool {
 	return ok
 }
 
-func (t *Tree) setSelection(next []TreeNodeID) {
+func (t *Tree) applySelection(next []TreeNodeID) {
 	old := t.selected
 	t.selected = next
 	t.selectionSet = make(map[TreeNodeID]struct{}, len(next))
@@ -107,7 +118,7 @@ func (t *Tree) pointerSelect(id TreeNodeID, modifiers granio.KeyModifier) {
 		}
 		t.selectionAnchored = true
 	}
-	t.setSelection(selectPointer(t.selected, id, t.SelectionMode, modifiers, func() []TreeNodeID { return t.selectionSpan(t.selectionAnchor, id) }))
+	t.applySelection(selectPointer(t.selected, id, t.SelectionMode, modifiers, func() []TreeNodeID { return t.selectionSpan(t.selectionAnchor, id) }))
 	if modifiers&granio.KeyModifierShift == 0 {
 		t.selectionAnchor = id
 	}

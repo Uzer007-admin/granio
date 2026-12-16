@@ -15,6 +15,34 @@ import (
 )
 
 const (
+	composerCorner         = 21
+	minComposerWidth       = 260
+	contentInset           = 8
+	composerTextTop        = 9
+	addButtonLeft          = 7
+	toolsBottom            = 36
+	toolSide               = 29
+	deliveryMaxWidth       = 164
+	deliveryReserved       = 213
+	deliveryMinWidth       = 122
+	deliveryLeft           = 37
+	rendererRight          = 166
+	rendererWidth          = 88
+	focusRight             = 72
+	sendSide               = 28
+	sendBottom             = 35
+	messageSlide           = 7
+	messageVerticalPadding = 10
+	bubbleWidthShare       = 0.81
+	usageArcRatio          = 0.91
+	fullCircleDegrees      = 360
+)
+
+const (
+	sendModeLabel = "Режим отправки"
+)
+
+const (
 	workspaceChatLimit     = 16000
 	workspaceComposeMin    = 78
 	workspaceComposeMax    = 226
@@ -42,16 +70,16 @@ func (v *workspaceView) composer() granio.CanvasObject {
 	plain := v.theme
 	plain.composer = true
 	entry := container.NewThemeOverride(v.entry, plain)
-	edge := workspaceSurface(color.Transparent, 21)
-	edge.StrokeColor, edge.StrokeWidth = color.NRGBA{R: 255, G: 255, B: 255, A: 10}, 1
-	glass := v.newMaterial(workspaceEditor, workspaceColor(0x383838), edge, true)
+	edge := workspaceSurface(color.Transparent, composerCorner)
+	edge.StrokeColor, edge.StrokeWidth = editorEdgeColor, 1
+	glass := v.newMaterial(workspaceEditor, composerTint, edge, true)
 	glass.TrackBackdrop = true
 	v.composerGlass = glass
 	var plus *widget.Button
 	plus = workspaceButton("", "Материалы", "plus", workspaceText, func() {
 		v.menu(plus, granio.NewMenuItem("Показать документы", func() { v.setDocuments(true) }))
 	})
-	delivery := workspaceButton("Режим отправки", "Режим отправки", "shield", workspaceMuted, nil)
+	delivery := workspaceButton(sendModeLabel, sendModeLabel, "shield", workspaceMuted, nil)
 	delivery.Alignment = widget.ButtonAlignLeading
 	delivery.OnTapped = func() {
 		selectConfirmation := func(value bool) {
@@ -73,23 +101,23 @@ func (v *workspaceView) composer() granio.CanvasObject {
 	v.usage = newWorkspaceUsage(v.w)
 	v.usage.material = v.popupMaterial
 	v.draftChanged(v.entry.Text)
-	return workspaceArrange(granio.NewSize(260, workspaceComposeMin), func(s granio.Size) {
+	return workspaceArrange(granio.NewSize(minComposerWidth, workspaceComposeMin), func(s granio.Size) {
 		workspacePlace(glass, 0, 0, s.Width, s.Height)
 		workspacePlace(edge, 0, 0, s.Width, s.Height)
-		workspacePlace(entry, 8, 9, s.Width-16, s.Height-workspaceComposeTools)
-		workspacePlace(plus, 7, s.Height-36, 29, 29)
-		deliveryWidth := min(164, max(0, s.Width-213))
-		caption := "Режим отправки"
-		if deliveryWidth < 122 {
+		workspacePlace(entry, contentInset, composerTextTop, s.Width-(2*contentInset), s.Height-workspaceComposeTools)
+		workspacePlace(plus, addButtonLeft, s.Height-toolsBottom, toolSide, toolSide)
+		deliveryWidth := min(deliveryMaxWidth, max(0, s.Width-deliveryReserved))
+		caption := sendModeLabel
+		if deliveryWidth < deliveryMinWidth {
 			caption = ""
 		}
 		if caption != delivery.Text {
 			delivery.SetText(caption)
 		}
-		workspacePlace(delivery, 37, s.Height-36, deliveryWidth, 29)
-		workspacePlace(v.rendererButton, s.Width-166, s.Height-36, 88, 29)
-		workspacePlace(focus, s.Width-72, s.Height-36, 28, 29)
-		workspacePlace(sendControl, s.Width-36, s.Height-35, 28, 28)
+		workspacePlace(delivery, deliveryLeft, s.Height-toolsBottom, deliveryWidth, toolSide)
+		workspacePlace(v.rendererButton, s.Width-rendererRight, s.Height-toolsBottom, rendererWidth, toolSide)
+		workspacePlace(focus, s.Width-focusRight, s.Height-toolsBottom, sendSide, toolSide)
+		workspacePlace(sendControl, s.Width-toolsBottom, s.Height-sendBottom, sendSide, sendSide)
 	}, glass, edge, entry, plus, delivery, v.rendererButton, focus, sendControl)
 }
 
@@ -194,7 +222,7 @@ func (v *workspaceView) sendNote(text string, count int) {
 	v.focusComposer()
 	v.stopMessageMotion()
 	a := workspaceAnimation(message, granio.MotionSurface, func(p float32) {
-		slide.Move(granio.NewPos(0, (1-p)*7))
+		slide.Move(granio.NewPos(0, (1-p)*messageSlide))
 		v.composerGlass.InvalidateBackdrop()
 	})
 	a.OnFinished = func() {
@@ -222,12 +250,12 @@ func (v *workspaceView) workspaceMessage(text string) (*workspaceBlock, *granio.
 	bg := target.material
 	content := workspaceArrange(granio.Size{}, func(s granio.Size) {
 		workspacePlace(bg, 0, 0, s.Width, s.Height)
-		workspacePlace(paragraph, 8, 5, s.Width-16, s.Height-10)
+		workspacePlace(paragraph, contentInset, 5, s.Width-(2*contentInset), s.Height-messageVerticalPadding)
 	}, bg, paragraph)
 	clip := container.NewClip(content)
 	return newWorkspaceBlock(func(width float32) float32 {
-		bubbleWidth := width * 0.81
-		height := workspaceMeasureHeight(paragraph, max(0, bubbleWidth-16)) + 10
+		bubbleWidth := width * bubbleWidthShare
+		height := workspaceMeasureHeight(paragraph, max(0, bubbleWidth-(2*contentInset))) + messageVerticalPadding
 		workspacePlace(clip, width-bubbleWidth, 0, bubbleWidth, height)
 		return height
 	}, clip), content
@@ -252,9 +280,9 @@ type workspaceUsage struct {
 func newWorkspaceUsage(w granio.Window) *workspaceUsage {
 	u := &workspaceUsage{window: w, used: -1}
 	u.button = workspaceButton("", "Лимит переписки", "overflow", workspaceText, u.show)
-	disc := workspaceSurface(color.NRGBA{R: 29, G: 29, B: 29, A: 243}, workspaceUsageSize/2)
-	disc.StrokeColor, disc.StrokeWidth = workspaceColor(0x343434), 1
-	u.arc = canvas.NewArc(0, 0, 0.91, workspaceMuted)
+	disc := workspaceSurface(usageDiscColor, workspaceUsageSize/2)
+	disc.StrokeColor, disc.StrokeWidth = workspaceRaised, 1
+	u.arc = canvas.NewArc(0, 0, usageArcRatio, workspaceMuted)
 	u.control = workspaceArrange(granio.Size{}, func(s granio.Size) {
 		workspacePlace(disc, 0, 0, s.Width, s.Height)
 		workspacePlace(u.arc, 2, 2, s.Width-4, s.Height-4)
@@ -268,10 +296,10 @@ func (u *workspaceUsage) update(used int) {
 		return
 	}
 	u.used = used
-	angle := float32(min(used, workspaceChatLimit) * 360 / workspaceChatLimit)
+	angle := float32(min(used, workspaceChatLimit) * fullCircleDegrees / workspaceChatLimit)
 	tint := workspaceMuted
 	if used > workspaceChatLimit {
-		tint = workspaceColor(0xf58e89)
+		tint = usageWarningColor
 	}
 	if u.arc.EndAngle != angle || u.arc.FillColor != tint {
 		u.arc.EndAngle, u.arc.FillColor = angle, tint
@@ -299,5 +327,5 @@ func (u *workspaceUsage) show() {
 	minimum := panel.MinSize()
 	size := u.window.Canvas().Size()
 	left := pos.X + (u.button.Size().Width-minimum.Width)/2
-	popup.ShowAtPosition(granio.NewPos(max(0, min(left, size.Width-minimum.Width-12)), max(0, pos.Y-minimum.Height-12)))
+	popup.ShowAtPosition(granio.NewPos(max(0, min(left, size.Width-minimum.Width-workspaceUsageGap)), max(0, pos.Y-minimum.Height-workspaceUsageGap)))
 }

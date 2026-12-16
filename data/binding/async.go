@@ -158,7 +158,8 @@ func (l *AsyncList[T]) Get() ([]T, error) {
 // before committing; the provider must not mutate a returned slice concurrently.
 func NewAsyncList[T any](ctx context.Context, loader func(context.Context) ([]T, error), comparator func(T, T) bool) *AsyncList[T] {
 	list := NewList(comparator)
-	source := &asyncSource[[]T]{parent: ctx, loader: loader,
+	source := &asyncSource[[]T]{
+		parent: ctx, loader: loader,
 		apply: func(values []T) error {
 			sameLength := list.Length() == len(values)
 			err := list.Set(slices.Clone(values))
@@ -166,7 +167,8 @@ func NewAsyncList[T any](ctx context.Context, loader func(context.Context) ([]T,
 				list.(*boundList[T]).trigger()
 			}
 			return err
-		}}
+		},
+	}
 	result := &AsyncList[T]{List: list, asyncSource: source}
 	_ = result.Reload()
 	return result
@@ -189,18 +191,19 @@ type AsyncTree[T any] struct {
 // shallowly, while the child ID slices are independent of the source.
 func (t *AsyncTree[T]) Get() (map[string][]string, map[string]T, error) {
 	children, values, err := t.Tree.Get()
-	copy := make(map[string][]string, len(children))
+	cloned := make(map[string][]string, len(children))
 	for parent, ids := range children {
-		copy[parent] = slices.Clone(ids)
+		cloned[parent] = slices.Clone(ids)
 	}
-	return copy, maps.Clone(values), err
+	return cloned, maps.Clone(values), err
 }
 
 // NewAsyncTree creates a tree and starts its first load. Returned maps and child
 // slices are copied before committing. Providers must honor context cancellation.
 func NewAsyncTree[T any](ctx context.Context, loader func(context.Context) (TreeSnapshot[T], error), comparator func(T, T) bool) *AsyncTree[T] {
 	tree := NewTree(comparator)
-	source := &asyncSource[TreeSnapshot[T]]{parent: ctx, loader: loader,
+	source := &asyncSource[TreeSnapshot[T]]{
+		parent: ctx, loader: loader,
 		apply: func(snapshot TreeSnapshot[T]) error {
 			children := make(map[string][]string, len(snapshot.Children))
 			for parent, ids := range snapshot.Children {
@@ -213,7 +216,8 @@ func NewAsyncTree[T any](ctx context.Context, loader func(context.Context) (Tree
 				tree.(*boundTree[T]).trigger()
 			}
 			return err
-		}}
+		},
+	}
 	result := &AsyncTree[T]{Tree: tree, asyncSource: source}
 	_ = result.Reload()
 	return result

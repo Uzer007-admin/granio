@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,7 @@ func openClipboard() error {
 	}
 	return errors.New("clipboard is busy")
 }
+
 func winClipboardFormat(format string) (uint32, error) {
 	if format == granio.MIMETextPlain {
 		return 13, nil
@@ -86,6 +88,7 @@ func winClipboardFormat(format string) (uint32, error) {
 	}
 	return uint32(id), nil
 }
+
 func clipboardFormats() ([]string, error) {
 	nativeClipboardMu.Lock()
 	defer nativeClipboardMu.Unlock()
@@ -129,6 +132,7 @@ func clipboardFormats() ([]string, error) {
 	}
 	return sortedClipboardFormats(formats), nil
 }
+
 func readClipboardData(format string) ([]byte, error) {
 	nativeClipboardMu.Lock()
 	defer nativeClipboardMu.Unlock()
@@ -201,6 +205,7 @@ func readClipboardData(format string) ([]byte, error) {
 	}
 	return data, nil
 }
+
 func winClipboardFileList(handle uintptr) ([]byte, error) {
 	count, _, _ := cbQueryFile.Call(handle, 0xffffffff, 0, 0)
 	if count > 1<<16 {
@@ -231,6 +236,7 @@ func winClipboardFileList(handle uintptr) ([]byte, error) {
 	}
 	return []byte(result.String()), nil
 }
+
 func writeClipboardData(data map[string][]byte) error {
 	nativeClipboardMu.Lock()
 	defer nativeClipboardMu.Unlock()
@@ -306,6 +312,7 @@ func writeClipboardData(data map[string][]byte) error {
 	}
 	return nil
 }
+
 func allocateClipboardData(data []byte) (uintptr, error) {
 	if len(data) > maxClipboardBytes {
 		return 0, errors.New("clipboard representation exceeds 64 MiB")
@@ -323,6 +330,7 @@ func allocateClipboardData(data []byte) (uintptr, error) {
 	cbUnlock.Call(handle)
 	return handle, nil
 }
+
 func encodeClipboardFiles(data []byte) []byte {
 	var names []uint16
 	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
@@ -355,6 +363,7 @@ func encodeClipboardFiles(data []byte) []byte {
 	}
 	return out
 }
+
 func encodeClipboardHTML(fragment []byte) []byte {
 	header := "Version:0.9\r\nStartHTML:%010d\r\nEndHTML:%010d\r\nStartFragment:%010d\r\nEndFragment:%010d\r\n"
 	prefix, suffix := "<html><body><!--StartFragment-->", "<!--EndFragment--></body></html>"
@@ -362,6 +371,7 @@ func encodeClipboardHTML(fragment []byte) []byte {
 	value := fmt.Sprintf(header, start, start+len(prefix)+len(fragment)+len(suffix), start+len(prefix), start+len(prefix)+len(fragment))
 	return []byte(value + prefix + string(fragment) + suffix)
 }
+
 func decodeClipboardHTML(data []byte) []byte {
 	header := string(data[:min(4096, len(data))])
 	offset := func(name string) int {
@@ -385,4 +395,13 @@ func decodeClipboardHTML(data []byte) []byte {
 		return append([]byte(nil), data[start:end]...)
 	}
 	return data
+}
+
+func sortedClipboardFormats(data map[string][]byte) []string {
+	formats := make([]string, 0, len(data))
+	for format := range data {
+		formats = append(formats, format)
+	}
+	sort.Strings(formats)
+	return formats
 }

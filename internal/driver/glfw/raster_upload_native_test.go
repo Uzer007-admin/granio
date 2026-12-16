@@ -54,7 +54,7 @@ func TestNativeRasterRowUploads(t *testing.T) {
 			for row := y * scale; row < (y+1)*scale; row++ {
 				for x := left; x < right; x++ {
 					p := src.Pix[row*src.Stride+4*x:]
-					p[0], p[1], p[2], p[3] = byte(120+i*15), byte(x), byte(y), byte(120+i*17)
+					p[0], p[1], p[2], p[3] = byte((120+i*15)&0xff), byte(x&0xff), byte(y&0xff), byte((120+i*17)&0xff)
 				}
 			}
 			runOnMain(func() { w.canvas.Refresh(r) })

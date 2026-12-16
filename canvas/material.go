@@ -9,6 +9,15 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 )
 
+const (
+	maxMaterialBlur        = 50
+	defaultMaterialBlur    = 12
+	defaultMaterialCorner  = 8
+	defaultMaterialOpacity = 160
+	materialFallbackGray   = 240
+	maxMaterialDownsample  = 8
+)
+
 // Material filters the already painted lower canvas layers. It never captures
 // other windows or the desktop. Native GL/GLES painters share a bounded pool of
 // two material layers per window. Opted-in software blur uses a smaller budget.
@@ -46,6 +55,7 @@ type Material struct {
 // MaterialEffect describes the last effect selected by the window painter.
 type MaterialEffect uint32
 
+// Режимы отрисовки материала.
 const (
 	MaterialPending MaterialEffect = iota
 	MaterialTint
@@ -84,16 +94,16 @@ func (m *Material) SetOnEffectChanged(callback func(MaterialEffect)) {
 // ApplyOptics updates the tint transparency (0 through 1) and blur radius
 // (0 through 50 logical units) together on the GUI thread.
 func (m *Material) ApplyOptics(transparency, radius float32) error {
-	if !(transparency >= 0 && transparency <= 1 && radius >= 0 && radius <= 50) {
+	if !(transparency >= 0 && transparency <= 1 && radius >= 0 && radius <= maxMaterialBlur) {
 		return errors.New("canvas: transparency must be in [0,1] and blur radius in [0,50]")
 	}
-	alpha := uint8(math.Round(float64(1-transparency) * 255))
+	alpha := uint8(math.Round(float64(1-transparency) * 0xff))
 	changed := m.Tint.A != alpha || m.BlurRadius != radius
 	m.Tint.A, m.BlurRadius = alpha, radius
 	if m.TranslucentFallback {
 		fallback := m.Tint
 		if m.Fallback != nil {
-			fallback = color.NRGBAModel.Convert(m.Fallback).(color.NRGBA)
+			fallback, _ = color.NRGBAModel.Convert(m.Fallback).(color.NRGBA)
 			changed = changed || fallback.A != alpha
 		}
 		fallback.A = alpha
@@ -140,22 +150,33 @@ func (m *Material) InvalidateBackdrop() {
 func (m *Material) BackdropRevision() uint64 { return m.backdropRevision }
 
 // CanPaintTint reports whether the result can be drawn without backdrop sampling.
-func (m *Material) CanPaintTint() bool { return m.Noise == 0 && (m.BlurRadius == 0 || m.Tint.A == 255) }
+func (m *Material) CanPaintTint() bool {
+	return m.Noise == 0 && (m.BlurRadius == 0 || m.Tint.A == 0xff)
+}
 
 // TintRectangle returns the borrowed geometry for a tint-only material pass.
 func (m *Material) TintRectangle() *Rectangle { return m.rectangle(m.Tint) }
 
+// NewMaterial создаёт матовую поверхность с резервным цветом.
 func NewMaterial(fallback color.Color) *Material {
-	return &Material{Enabled: true, BlurRadius: 12, CornerRadius: 8, Tint: color.NRGBA{R: 255, G: 255, B: 255, A: 160}, Fallback: fallback, Downsample: 2}
+	return &Material{Enabled: true, BlurRadius: defaultMaterialBlur, CornerRadius: defaultMaterialCorner, Tint: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: defaultMaterialOpacity}, Fallback: fallback, Downsample: 2}
 }
+
+// Refresh запрашивает перерисовку материала.
 func (m *Material) Refresh() { Refresh(m) }
-func (m *Material) Hide()    { m.baseObject.Hide(); repaint(m) }
+
+// Hide скрывает материал и обновляет область под ним.
+func (m *Material) Hide() { m.baseObject.Hide(); repaint(m) }
+
+// Move переносит материал в заданную позицию родительского контейнера.
 func (m *Material) Move(pos granio.Position) {
 	if pos != m.Position() {
 		m.baseObject.Move(pos)
 		repaint(m)
 	}
 }
+
+// Resize изменяет размер поверхности.
 func (m *Material) Resize(size granio.Size) {
 	if size != m.Size() {
 		m.baseObject.Resize(size)
@@ -166,16 +187,18 @@ func (m *Material) Resize(size granio.Size) {
 // OpaqueFallback is defined even for nil or translucent caller colors.
 func (m *Material) OpaqueFallback() color.Color {
 	if m.Fallback == nil {
-		return color.NRGBA{R: 240, G: 240, B: 240, A: 255}
+		return color.NRGBA{R: materialFallbackGray, G: materialFallbackGray, B: materialFallbackGray, A: 0xff}
 	}
-	c := color.NRGBAModel.Convert(m.Fallback).(color.NRGBA)
-	c.A = 255
+	c, _ := color.NRGBAModel.Convert(m.Fallback).(color.NRGBA)
+	c.A = 0xff
 	return c
 }
+
+// Valid проверяет диапазоны настроек размытия, шума и скругления.
 func (m *Material) Valid() bool {
 	finite := func(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }
 	validCorners := m.hasCorners || finite(m.CornerRadius) && m.CornerRadius >= 0
-	return validCorners && finite(m.BlurRadius) && finite(m.Noise) && m.BlurRadius >= 0 && m.BlurRadius <= 50 && m.Noise >= 0 && m.Noise <= 1 && (m.Downsample == 0 || m.Downsample == 1 || m.Downsample == 2 || m.Downsample == 4 || m.Downsample == 8)
+	return validCorners && finite(m.BlurRadius) && finite(m.Noise) && m.BlurRadius >= 0 && m.BlurRadius <= maxMaterialBlur && m.Noise >= 0 && m.Noise <= 1 && (m.Downsample == 0 || m.Downsample == 1 || m.Downsample == 2 || m.Downsample == 4 || m.Downsample == maxMaterialDownsample)
 }
 
 // EffectsAllowed reports whether the material can sample or show its backdrop

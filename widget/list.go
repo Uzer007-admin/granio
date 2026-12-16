@@ -308,7 +308,7 @@ func (l *List) Select(id ListItemID) {
 		if l.Length == nil || id < 0 || id >= l.Length() || (index < len(l.selected) && l.selected[index] == id) {
 			return
 		}
-		l.setSelection(append(append([]ListItemID(nil), l.selected...), id))
+		l.applySelection(append(append([]ListItemID(nil), l.selected...), id))
 		l.scrollWithoutItemCheckTo(id)
 		return
 	}
@@ -444,7 +444,7 @@ func (l *List) Unselect(id ListItemID) {
 	if l.SelectionMode == SelectionMultiple {
 		for i, selected := range l.selected {
 			if selected == id {
-				l.setSelection(append(append([]ListItemID(nil), l.selected[:i]...), l.selected[i+1:]...))
+				l.applySelection(append(append([]ListItemID(nil), l.selected[:i]...), l.selected[i+1:]...))
 				return
 			}
 		}

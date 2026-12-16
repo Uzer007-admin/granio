@@ -12,13 +12,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var windowsUIFonts [4]granio.Resource
-var windowsUIFontsOnce sync.Once
+var (
+	windowsUIFonts     [4]granio.Resource
+	windowsUIFontsOnce sync.Once
+)
 
 func loadSystemFonts() [4]granio.Resource {
 	windowsUIFontsOnce.Do(func() { windowsUIFonts = readWindowsUIFonts() })
 	return windowsUIFonts
 }
+
 func readWindowsUIFonts() (fonts [4]granio.Resource) {
 	dir, err := windows.GetWindowsDirectory()
 	if err != nil {

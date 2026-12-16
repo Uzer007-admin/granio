@@ -15,13 +15,13 @@ func TestNestedNativeContexts(t *testing.T) {
 	defer b.Close()
 	valid := true
 	runOnMain(func() {
-		a.window.RunWithContext(func() {
+		a.RunWithContext(func() {
 			valid = valid && glfw.GetCurrentContext() == a.viewport
-			b.window.RunWithContext(func() { valid = valid && glfw.GetCurrentContext() == b.viewport })
+			b.RunWithContext(func() { valid = valid && glfw.GetCurrentContext() == b.viewport })
 			valid = valid && glfw.GetCurrentContext() == a.viewport
 			func() {
 				defer func() { _ = recover() }()
-				b.window.RunWithContext(func() { panic("test context restoration") })
+				b.RunWithContext(func() { panic("test context restoration") })
 			}()
 			valid = valid && glfw.GetCurrentContext() == a.viewport
 		})

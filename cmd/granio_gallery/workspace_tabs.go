@@ -10,6 +10,15 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	tabLabelStart  = 20
+	tabLabelInset  = 22
+	minLabelWidth  = 50
+	highlightStart = 6
+	highlightInset = 15
+	tabMaxWidth    = 105
+)
+
 var workspaceDocNames = []string{"QA.md", "ОТЧЁТ.md", "README.md"}
 
 type workspaceDocTab struct {
@@ -21,7 +30,7 @@ type workspaceDocTab struct {
 
 func (t *workspaceDocTab) Dragged(e *granio.DragEvent) { t.view.dragDocument(t.id, e.Dragged.DX) }
 func (t *workspaceDocTab) DragEnd()                    { t.view.finishDocumentDrag() }
-func (t *workspaceDocTab) Cursor() desktop.Cursor      { return desktop.DefaultCursor }
+func (*workspaceDocTab) Cursor() desktop.Cursor        { return desktop.DefaultCursor }
 
 func (v *workspaceView) documentTabs() *granio.Container {
 	v.docTabs = make([]*workspaceDocTab, len(workspaceDocNames))
@@ -38,19 +47,20 @@ func (v *workspaceView) documentTabs() *granio.Container {
 		label.Importance = widget.LowImportance
 		tab.frame = container.NewClip(workspaceArrange(granio.Size{}, func(s granio.Size) {
 			workspacePlace(tab, 0, 0, s.Width, s.Height)
-			workspacePlace(label, 20, 0, s.Width-22, s.Height)
-			workspaceShow(label, s.Width >= 50)
+			workspacePlace(label, tabLabelStart, 0, s.Width-tabLabelInset, s.Height)
+			workspaceShow(label, s.Width >= minLabelWidth)
 		}, tab, label))
 		v.docTabs[i], items[i] = tab, tab.frame
 	}
-	v.tabHighlight = workspaceSurface(workspaceColor(0xc3d8ee), 1)
+	v.tabHighlight = workspaceSurface(tabHighlightColor, 1)
 	v.tabStrip = workspaceArrange(granio.Size{}, func(s granio.Size) {
 		width := v.documentTabWidth(s.Width)
 		for slot, id := range v.docOrder {
 			x := float32(slot) * width
-			if id == v.draggedTab {
+			switch id {
+			case v.draggedTab:
 				x = min(max(0, v.tabDragX), width*float32(len(v.docOrder)-1))
-			} else if id == v.slidingTab {
+			case v.slidingTab:
 				x += v.tabSlide
 			}
 			workspacePlace(v.docTabs[id].frame, x, 0, width-3, s.Height)
@@ -59,7 +69,7 @@ func (v *workspaceView) documentTabs() *granio.Container {
 		if v.draggedTab == v.doc || v.slidingTab == v.doc {
 			x = v.docTabs[v.doc].frame.Position().X
 		}
-		workspacePlace(v.tabHighlight, x+6, s.Height-3, width-15, 2)
+		workspacePlace(v.tabHighlight, x+highlightStart, s.Height-3, width-highlightInset, 2)
 	}, items...)
 	v.tabStrip.Objects = append(v.tabStrip.Objects, v.tabHighlight)
 	return v.tabStrip
@@ -91,7 +101,7 @@ func (v *workspaceView) moveTabHighlight(index int) {
 }
 
 func (v *workspaceView) documentTabWidth(available float32) float32 {
-	return min(105, available/float32(len(v.docTabs)))
+	return min(tabMaxWidth, available/float32(len(v.docTabs)))
 }
 
 func (v *workspaceView) layoutDocumentTabs() {

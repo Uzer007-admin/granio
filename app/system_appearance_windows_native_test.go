@@ -58,7 +58,7 @@ func TestNativeWindowsAppearanceSnapshotAndLifetime(t *testing.T) {
 			if output := os.Getenv("FYNE_APPEARANCE_REPORT"); output != "" {
 				data, err := json.MarshalIndent(map[string]any{"snapshot": snapshot, "subscriptions": events, "native": diagnostics, "resources_after_close": nativeAppearanceResources()}, "", "  ")
 				require.NoError(t, err)
-				require.NoError(t, os.WriteFile(filepath.Clean(output), data, 0600))
+				require.NoError(t, os.WriteFile(filepath.Clean(output), data, 0o600))
 			}
 		}
 	}

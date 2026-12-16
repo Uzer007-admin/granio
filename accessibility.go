@@ -52,6 +52,7 @@ type AccessibleState struct {
 	Active                                                    bool // active top-level window
 }
 
+// AccessibleStateProvider передаёт состояние элемента службам специальных возможностей.
 type AccessibleStateProvider interface{ AccessibilityState() AccessibleState }
 
 // AccessibleEditableText exposes committed text and rune offsets. Native adapters

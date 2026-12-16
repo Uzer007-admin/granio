@@ -172,8 +172,10 @@ func TestNativeWindowVisualsLinuxCapabilityChanges(t *testing.T) {
 		command string
 		want    desktop.VisualPhase
 	}{
-		{"blur off", desktop.VisualFallback}, {"blur on", desktop.VisualReady},
-		{"remove", desktop.VisualFallback}, {"add", desktop.VisualReady},
+		{"blur off", desktop.VisualFallback},
+		{"blur on", desktop.VisualReady},
+		{"remove", desktop.VisualFallback},
+		{"add", desktop.VisualReady},
 	} {
 		sendBackgroundFixture(t, change.command)
 		require.Eventually(t, func() bool { return w.VisualStatus().Phase == change.want }, 3*time.Second, 10*time.Millisecond, change.command)

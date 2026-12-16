@@ -329,8 +329,10 @@ func drawSoftwareFrame(dc uintptr, frame *image.NRGBA) error {
 	pixels := frame.Pix[:frame.Stride*height]
 	software.SwapRedBlue(pixels)
 	defer software.SwapRedBlue(pixels)
-	info := softwareBitmapInfo{size: 40, width: int32(width), height: -int32(height), planes: 1,
-		bits: 32, imageBytes: uint32(len(pixels))} // top-down BI_RGB
+	info := softwareBitmapInfo{
+		size: 40, width: int32(width), height: -int32(height), planes: 1,
+		bits: 32, imageBytes: uint32(len(pixels)),
+	} // top-down BI_RGB
 	return drawDIB(dc, pixels, info, width, height)
 }
 

@@ -356,9 +356,18 @@ func TestWGLDXGITranslation(t *testing.T) {
 			x, y       float32
 			translated bool
 		}{
-			{68, 60, true}, {71, 62, true}, {68, 58, true}, {65, 60, true},
-			{67.5, 60, false}, {72, 60, false}, {93, 60, true}, {107, 60, false},
-			{126, 60, false}, {92, 60, false}, {86, 60, true}, {18, 60, false},
+			{68, 60, true},
+			{71, 62, true},
+			{68, 58, true},
+			{65, 60, true},
+			{67.5, 60, false},
+			{72, 60, false},
+			{93, 60, true},
+			{107, 60, false},
+			{126, 60, false},
+			{92, 60, false},
+			{86, 60, true},
+			{18, 60, false},
 		}
 
 		paint := func() bool {

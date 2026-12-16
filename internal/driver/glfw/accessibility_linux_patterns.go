@@ -10,9 +10,11 @@ import (
 	"github.com/Uzer007-admin/granio/v3"
 )
 
-type atspiValueObject struct{ *atspiObject }
-type atspiSelectionObject struct{ *atspiObject }
-type atspiTableObject struct{ *atspiObject }
+type (
+	atspiValueObject     struct{ *atspiObject }
+	atspiSelectionObject struct{ *atspiObject }
+	atspiTableObject     struct{ *atspiObject }
+)
 
 func (o *atspiValueObject) SetCurrentValue(value float64) (bool, *dbus.Error) {
 	e, err := o.element()
@@ -30,6 +32,7 @@ func (o *atspiValueObject) SetCurrentValue(value float64) (bool, *dbus.Error) {
 	})
 	return applied, nil
 }
+
 func (o *atspiSelectionObject) selected() ([]int, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -43,6 +46,7 @@ func (o *atspiSelectionObject) selected() ([]int, *dbus.Error) {
 	})
 	return selected, nil
 }
+
 func (o *atspiSelectionObject) GetSelectedChild(index int32) (atspiReference, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -88,6 +92,7 @@ func (o *atspiSelectionObject) selectedChildren(e atspiElement) []int {
 	}
 	return selected
 }
+
 func (o *atspiSelectionObject) selectIndex(index int32, selected, extend bool) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -134,12 +139,15 @@ func (o *atspiSelectionObject) selectIndex(index int32, selected, extend bool) (
 	})
 	return applied, nil
 }
+
 func (o *atspiSelectionObject) SelectChild(index int32) (bool, *dbus.Error) {
 	return o.selectIndex(index, true, true)
 }
+
 func (o *atspiSelectionObject) DeselectChild(index int32) (bool, *dbus.Error) {
 	return o.selectIndex(index, false, false)
 }
+
 func (o *atspiSelectionObject) DeselectSelectedChild(index int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -166,6 +174,7 @@ func (o *atspiSelectionObject) DeselectSelectedChild(index int32) (bool, *dbus.E
 	}
 	return o.DeselectChild(int32(selected[index]))
 }
+
 func (o *atspiSelectionObject) IsChildSelected(index int32) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -181,6 +190,7 @@ func (o *atspiSelectionObject) IsChildSelected(index int32) (bool, *dbus.Error) 
 	selected := o.selectedChildren(e)
 	return slices.Contains(selected, int(index)), err
 }
+
 func (o *atspiSelectionObject) ClearSelection() (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -197,6 +207,7 @@ func (o *atspiSelectionObject) ClearSelection() (bool, *dbus.Error) {
 	})
 	return applied, nil
 }
+
 func (o *atspiSelectionObject) SelectAll() (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -255,6 +266,7 @@ func (o *atspiTableObject) GetAccessibleAt(row, column int32) (atspiReference, *
 	}
 	return o.manager.reference(path), nil
 }
+
 func (o *atspiTableObject) GetIndexAt(row, column int32) (int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -265,6 +277,7 @@ func (o *atspiTableObject) GetIndexAt(row, column int32) (int32, *dbus.Error) {
 	}
 	return row*int32(e.node.columns) + column, nil
 }
+
 func (o *atspiTableObject) GetRowAtIndex(index int32) (int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -275,6 +288,7 @@ func (o *atspiTableObject) GetRowAtIndex(index int32) (int32, *dbus.Error) {
 	}
 	return index / int32(e.node.columns), nil
 }
+
 func (o *atspiTableObject) GetColumnAtIndex(index int32) (int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -285,8 +299,11 @@ func (o *atspiTableObject) GetColumnAtIndex(index int32) (int32, *dbus.Error) {
 	}
 	return index % int32(e.node.columns), nil
 }
-func (o *atspiTableObject) GetRowDescription(row int32) (string, *dbus.Error)       { return "", nil }
+
+func (o *atspiTableObject) GetRowDescription(row int32) (string, *dbus.Error) { return "", nil }
+
 func (o *atspiTableObject) GetColumnDescription(column int32) (string, *dbus.Error) { return "", nil }
+
 func (o *atspiTableObject) GetRowExtentAt(row, column int32) (int32, *dbus.Error) {
 	index, err := o.GetIndexAt(row, column)
 	if index < 0 {
@@ -294,15 +311,19 @@ func (o *atspiTableObject) GetRowExtentAt(row, column int32) (int32, *dbus.Error
 	}
 	return 1, err
 }
+
 func (o *atspiTableObject) GetColumnExtentAt(row, column int32) (int32, *dbus.Error) {
 	return o.GetRowExtentAt(row, column)
 }
+
 func (o *atspiTableObject) GetRowHeader(row int32) (atspiReference, *dbus.Error) {
 	return o.manager.reference(""), nil
 }
+
 func (o *atspiTableObject) GetColumnHeader(column int32) (atspiReference, *dbus.Error) {
 	return o.manager.reference(""), nil
 }
+
 func (o *atspiTableObject) IsSelected(row, column int32) (bool, *dbus.Error) {
 	index, err := o.GetIndexAt(row, column)
 	if err != nil || index < 0 {
@@ -311,6 +332,7 @@ func (o *atspiTableObject) IsSelected(row, column int32) (bool, *dbus.Error) {
 	selected, err := (&atspiSelectionObject{o.atspiObject}).selected()
 	return slices.Contains(selected, int(index)), err
 }
+
 func (o *atspiTableObject) selectedLines(rows bool) ([]int32, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -344,16 +366,21 @@ func (o *atspiTableObject) selectedLines(rows bool) ([]int32, *dbus.Error) {
 	slices.Sort(result)
 	return result, nil
 }
-func (o *atspiTableObject) GetSelectedRows() ([]int32, *dbus.Error)    { return o.selectedLines(true) }
+
+func (o *atspiTableObject) GetSelectedRows() ([]int32, *dbus.Error) { return o.selectedLines(true) }
+
 func (o *atspiTableObject) GetSelectedColumns() ([]int32, *dbus.Error) { return o.selectedLines(false) }
+
 func (o *atspiTableObject) IsRowSelected(row int32) (bool, *dbus.Error) {
 	selected, err := o.GetSelectedRows()
 	return slices.Contains(selected, row), err
 }
+
 func (o *atspiTableObject) IsColumnSelected(column int32) (bool, *dbus.Error) {
 	selected, err := o.GetSelectedColumns()
 	return slices.Contains(selected, column), err
 }
+
 func (o *atspiTableObject) selectLine(index int32, rows, selected bool) (bool, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {
@@ -400,18 +427,23 @@ func (o *atspiTableObject) selectLine(index int32, rows, selected bool) (bool, *
 	})
 	return applied, nil
 }
+
 func (o *atspiTableObject) AddRowSelection(index int32) (bool, *dbus.Error) {
 	return o.selectLine(index, true, true)
 }
+
 func (o *atspiTableObject) AddColumnSelection(index int32) (bool, *dbus.Error) {
 	return o.selectLine(index, false, true)
 }
+
 func (o *atspiTableObject) RemoveRowSelection(index int32) (bool, *dbus.Error) {
 	return o.selectLine(index, true, false)
 }
+
 func (o *atspiTableObject) RemoveColumnSelection(index int32) (bool, *dbus.Error) {
 	return o.selectLine(index, false, false)
 }
+
 func (o *atspiTableObject) GetRowColumnExtentsAtIndex(index int32) (bool, int32, int32, int32, int32, bool, *dbus.Error) {
 	row, err := o.GetRowAtIndex(index)
 	column, _ := o.GetColumnAtIndex(index)

@@ -13,6 +13,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/painter"
 )
 
+const (
+	idleSleepMillis = 16
+)
+
 type noosDriver struct {
 	events chan embedded.Event
 	queue  chan funcData
@@ -177,7 +181,7 @@ func (n *noosDriver) handleTouchUp(ev *embedded.TouchUpEvent, w *noosWindow) {
 				n.DoFromGoroutine(func() {
 					wid.Dragged(ev)
 				}, false)
-				time.Sleep(time.Millisecond * 16)
+				time.Sleep(time.Millisecond * idleSleepMillis)
 			}
 
 			n.DoFromGoroutine(wid.DragEnd, false)

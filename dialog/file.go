@@ -20,6 +20,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	folderPermissions = 0o750
+)
+
 // ViewLayout can be passed to SetView() to set the view of
 // a FileDialog
 //
@@ -231,7 +235,7 @@ func (f *fileDialog) makeUI() granio.CanvasObject {
 			}
 
 			newFolderPath := filepath.Join(f.dir.Path(), newFolderEntry.Text)
-			createFolderErr := os.MkdirAll(newFolderPath, 0o750)
+			createFolderErr := os.MkdirAll(newFolderPath, folderPermissions)
 			if createFolderErr != nil {
 				granio.LogError(
 					fmt.Sprintf("Failed to create folder with path %s", newFolderPath),

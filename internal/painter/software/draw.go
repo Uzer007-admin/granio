@@ -18,6 +18,12 @@ import (
 	"golang.org/x/image/draw"
 )
 
+const (
+	byteToWord          = 257
+	blendTableThreshold = 4096
+	channelShift        = 8
+)
+
 type gradient interface {
 	Generate(int, int) image.Image
 	Size() granio.Size
@@ -91,12 +97,12 @@ func drawGradient(c granio.Canvas, g gradient, pos granio.Position, base *image.
 	}
 	// Scroll shadows move between frames, but their pixels depend only
 	// on the physical dimensions, colors and direction or center.
-	if target, cache := bitmapTarget(c, base); cache != nil {
+	if target, bitmaps := bitmapTarget(c, base); bitmaps != nil {
 		if key, ok := gradientKey(g, width, height); ok {
-			tex := cache.get(key)
+			tex := bitmaps.get(key)
 			if tex == nil {
 				tex = g.Generate(width, height)
-				cache.add(key, tex)
+				bitmaps.add(key, tex)
 			}
 			draw.Draw(target, visible, tex, visible.Min.Sub(image.Pt(x, y)), draw.Over)
 			return
@@ -337,9 +343,11 @@ func rasterizeText(c granio.Canvas, text *canvas.Text, textColor color.Color, wi
 	pixelScale := c.Scale()
 	var key textBitmapKey
 	if bitmaps != nil {
-		key = textBitmapKey{text: text.Text, size: text.TextSize, style: text.TextStyle,
+		key = textBitmapKey{
+			text: text.Text, size: text.TextSize, style: text.TextStyle,
 			font: face, width: width, height: height, scale: pixelScale,
-			color: bitmapColor(textColor)}
+			color: bitmapColor(textColor),
+		}
 		if cached := bitmaps.get(key); cached != nil {
 			return cached
 		}
@@ -381,20 +389,19 @@ func drawRaster(c granio.Canvas, rast *canvas.Raster, pos granio.Position, base 
 	drawPixels(scaledX, scaledY, width, height, rast.ScaleMode, target, pix, clip, min(1, alpha), 0)
 }
 
-func drawOblongStroke(c granio.Canvas, obj granio.CanvasObject, width, height float32, shadow canvas.Shadow, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
-	pad := painter.VectorPad(obj)
+func drawOblongStroke(c granio.Canvas, rect *canvas.Rectangle, width, height float32, shadow canvas.Shadow, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
+	pad := painter.VectorPad(rect)
 	scaledWidth := scale.ToScreenCoordinate(c, width+pad*2)
 	scaledHeight := scale.ToScreenCoordinate(c, height+pad*2)
 	scaledX, scaledY := scale.ToScreenCoordinate(c, pos.X-pad), scale.ToScreenCoordinate(c, pos.Y-pad)
 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
 
 	if painter.IsShadowVisible(shadow) {
-		drawShadow(c, obj, granio.NewSize(width, height), shadow, pad, base, clip, pos)
+		drawShadow(c, rect, granio.NewSize(width, height), shadow, pad, base, clip, pos)
 	}
 	if bounds.Empty() {
 		return
 	}
-	rect := obj.(*canvas.Rectangle)
 	if bitmapColor(rect.FillColor).A == 0 && (rect.StrokeWidth <= 0 || bitmapColor(rect.StrokeColor).A == 0) {
 		return // invisible focus/hover layer, shadow (if any) already painted
 	}
@@ -457,7 +464,7 @@ func drawRectangle(c granio.Canvas, rect *canvas.Rectangle, pos granio.Position,
 	drawOblong(c, rect, rect.FillColor, rect.StrokeColor, rect.StrokeWidth, r.TopRight, r.TopLeft, r.BottomRight, r.BottomLeft, rect.Aspect, rect.Shadow, pos, base, clip)
 }
 
-func drawOblong(c granio.Canvas, obj granio.CanvasObject, fill, stroke color.Color, strokeWidth, topRightRadius, topLeftRadius, bottomRightRadius, bottomLeftRadius, aspect float32, shadow canvas.Shadow, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
+func drawOblong(c granio.Canvas, obj *canvas.Rectangle, fill, stroke color.Color, strokeWidth, topRightRadius, topLeftRadius, bottomRightRadius, bottomLeftRadius, aspect float32, shadow canvas.Shadow, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
 	width, height := obj.Size().Components()
 	if aspect != 0 {
 		frameAspect := width / height
@@ -507,17 +514,17 @@ func blendSolidRect(base *image.NRGBA, bounds image.Rectangle, fill color.Color)
 	const opaque = 0xffff
 	r, g, b, a := fill.RGBA()
 	remaining := opaque - a
-	opaqueScale := remaining * 257
+	opaqueScale := remaining * byteToWord
 	// Amortize conversion over large overlays. Small shapes use the same
 	// arithmetic directly, so drawing a small patch needs no table setup.
 	var lookup [3][256]uint8
-	useTable := bounds.Dx()*bounds.Dy() >= 4096
+	useTable := bounds.Dx()*bounds.Dy() >= blendTableThreshold
 	if useTable {
 		for i := range lookup[0] {
 			dst := uint32(i) * opaqueScale / opaque
-			lookup[0][i] = uint8((dst + r) >> 8)
-			lookup[1][i] = uint8((dst + g) >> 8)
-			lookup[2][i] = uint8((dst + b) >> 8)
+			lookup[0][i] = uint8(((dst + r) >> channelShift) & 0xff)
+			lookup[1][i] = uint8(((dst + g) >> channelShift) & 0xff)
+			lookup[2][i] = uint8(((dst + b) >> channelShift) & 0xff)
 		}
 	}
 	offset := base.PixOffset(bounds.Min.X, bounds.Min.Y)
@@ -527,34 +534,34 @@ func blendSolidRect(base *image.NRGBA, bounds image.Rectangle, fill color.Color)
 		for len(row) != 0 {
 			pixel := row[:4:4]
 			row = row[4:]
-			if pixel[3] == 255 {
+			if pixel[3] == 0xff {
 				if useTable {
 					pixel[0], pixel[1], pixel[2] = lookup[0][pixel[0]], lookup[1][pixel[1]], lookup[2][pixel[2]]
 					continue
 				}
-				pixel[0] = uint8((uint32(pixel[0])*opaqueScale/opaque + r) >> 8)
-				pixel[1] = uint8((uint32(pixel[1])*opaqueScale/opaque + g) >> 8)
-				pixel[2] = uint8((uint32(pixel[2])*opaqueScale/opaque + b) >> 8)
+				pixel[0] = uint8(((uint32(pixel[0])*opaqueScale/opaque + r) >> channelShift) & 0xff)
+				pixel[1] = uint8(((uint32(pixel[1])*opaqueScale/opaque + g) >> channelShift) & 0xff)
+				pixel[2] = uint8(((uint32(pixel[2])*opaqueScale/opaque + b) >> channelShift) & 0xff)
 				continue
 			}
 			dstAlpha := uint32(pixel[3])
-			outAlpha := (dstAlpha*257)*remaining/opaque + a
+			outAlpha := (dstAlpha*byteToWord)*remaining/opaque + a
 			pixel[0] = blendSolidChannel(pixel[0], r, dstAlpha, remaining, outAlpha)
 			pixel[1] = blendSolidChannel(pixel[1], g, dstAlpha, remaining, outAlpha)
 			pixel[2] = blendSolidChannel(pixel[2], b, dstAlpha, remaining, outAlpha)
-			pixel[3] = uint8(outAlpha >> 8)
+			pixel[3] = uint8((outAlpha >> channelShift) & 0xff)
 		}
 		offset += base.Stride
 	}
 }
 
 func blendSolidChannel(dst uint8, src, dstAlpha, remaining, outAlpha uint32) uint8 {
-	premultiplied := uint32(dst) * 257 * dstAlpha / 255
-	value := uint32(uint16(premultiplied*remaining/0xffff + src))
+	premultiplied := uint32(dst) * byteToWord * dstAlpha / 0xff
+	value := (premultiplied*remaining/0xffff + src) & 0xffff
 	if outAlpha != 0 {
 		value = value * 0xffff / outAlpha
 	}
-	return uint8(value >> 8)
+	return uint8((value >> channelShift) & 0xff)
 }
 
 // fillRectFastPath writes an opaque fill directly into base.Pix.
@@ -569,7 +576,7 @@ func fillRectFastPath(base *image.NRGBA, bounds image.Rectangle, fill color.Colo
 		return false
 	}
 
-	fillOpaqueRect(base, bounds, uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	fillOpaqueRect(base, bounds, uint8((r>>channelShift)&0xff), uint8((g>>channelShift)&0xff), uint8((b>>channelShift)&0xff))
 	return true
 }
 

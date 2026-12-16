@@ -18,6 +18,7 @@ type ClipboardData interface {
 	WriteData(map[string][]byte) error
 }
 
+// Форматы обмена текстом и ссылками.
 const (
 	MIMETextPlain   = "text/plain"
 	MIMETextHTML    = "text/html"

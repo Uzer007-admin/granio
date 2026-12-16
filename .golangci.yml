@@ -19,7 +19,7 @@ linters:
     presets:
       - std-error-handling
     rules:
-      - path: cmd/fyne/ # The whole tool is deprecated
+      - path: ^cmd/granio/ # Deprecated CLI, formerly cmd/fyne. Keep the gallery under analysis.
         linters:
           - errcheck
           - gosec

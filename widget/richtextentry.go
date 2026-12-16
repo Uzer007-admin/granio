@@ -253,7 +253,10 @@ func (e *RichTextEntry) TypedText(text string) {
 	e.commitUndo(cursor)
 }
 
+// CommitComposition завершает композицию ввода и вставляет подтверждённый текст.
 func (e *RichTextEntry) CommitComposition(text string) { e.restoreComposition(); e.TypedText(text) }
+
+// CommitTextEdit применяет замену текста вокруг курсора.
 func (e *RichTextEntry) CommitTextEdit(text string, before, after int) {
 	if e.ReadOnly || e.Disabled() {
 		e.CancelComposition()

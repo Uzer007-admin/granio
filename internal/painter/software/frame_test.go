@@ -93,7 +93,7 @@ func TestFrameScaledRasterKeepsBorderAndAlpha(t *testing.T) {
 	for i := 0; i < len(src.Pix); i += 4 {
 		src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = byte(i), byte(i>>5), 201, 255
 	}
-	r := canvas.NewRaster(func(w, h int) image.Image { return src })
+	r := canvas.NewRaster(func(int, int) image.Image { return src })
 	r.Resize(granio.NewSize(508, 266))
 	area := image.Rect(3, 4, 511, 270)
 	for _, testCase := range []string{"direct", "clip", "translucent"} {
@@ -231,19 +231,19 @@ func TestFramePainterMaterialOpticsAndMixedCorners(t *testing.T) {
 	m.TrackBackdrop, m.SoftwareBlur, m.TranslucentFallback = true, true, true
 	m.Resize(granio.NewSize(144, 80))
 	m.SetCornerRadii(&granio.CornerRadii{TopLeft: 20, TopRight: 0, BottomRight: 26, BottomLeft: 0})
-	draw := func(transparency, radius float32, left float32) {
+	renderFrame := func(transparency, radius float32, left float32) {
 		require.NoError(t, m.ApplyOptics(transparency, radius))
 		p.Clear()
 		p.Paint(base, granio.Position{}, c.Size(), nil)
 		p.Paint(white, granio.NewPos(left, 0), c.Size(), nil)
 		p.Paint(m, granio.NewPos(8, 8), c.Size(), nil)
 	}
-	draw(0, 50, 0)
+	renderFrame(0, 50, 0)
 	require.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, p.Frame().NRGBAAt(8, 8))
 	require.Equal(t, color.NRGBA{G: 120, A: 255}, p.Frame().NRGBAAt(151, 8))
 	require.Equal(t, color.NRGBA{A: 255}, p.Frame().NRGBAAt(151, 87))
 	require.Equal(t, color.NRGBA{G: 120, A: 255}, p.Frame().NRGBAAt(8, 87))
-	draw(1, 0, 0)
+	renderFrame(1, 0, 0)
 	require.Equal(t, uint8(255), p.Frame().NRGBAAt(79, 48).R)
 	require.Zero(t, p.Frame().NRGBAAt(80, 48).R)
 	width := func() int {
@@ -255,17 +255,17 @@ func TestFramePainterMaterialOpticsAndMixedCorners(t *testing.T) {
 		}
 		return n
 	}
-	draw(1, 8, 0)
+	renderFrame(1, 8, 0)
 	short := width()
 	require.Positive(t, short)
-	draw(1, 45, 0)
+	renderFrame(1, 45, 0)
 	require.Equal(t, canvas.MaterialSoftwareBlur, m.Effect())
 	require.Greater(t, width(), short)
-	draw(.5, 45, 0)
+	renderFrame(.5, 45, 0)
 	require.InDelta(t, 60, p.Frame().NRGBAAt(142, 48).G, 1)
 	require.Zero(t, p.Frame().NRGBAAt(142, 48).R)
 	m.InvalidateBackdrop()
-	draw(1, 45, 66)
+	renderFrame(1, 45, 66)
 	require.Greater(t, p.Frame().NRGBAAt(123, 48).R, uint8(230))
 }
 
@@ -293,7 +293,7 @@ func TestFramePainterTextCacheTracksChanges(t *testing.T) {
 	label.Resize(size)
 	label.Alignment = granio.TextAlignCenter
 
-	draw := func(p *software.FramePainter, scale int, x float32) []byte {
+	renderFrame := func(p *software.FramePainter, scale int, x float32) []byte {
 		p.SetFrameBufferScale(float32(scale))
 		p.SetOutputSize(160*scale, 44*scale)
 		p.Clear()
@@ -301,14 +301,14 @@ func TestFramePainterTextCacheTracksChanges(t *testing.T) {
 		p.Paint(label, granio.NewPos(x, 0), size, nil)
 		return p.Capture(c).(*image.NRGBA).Pix
 	}
-	original := draw(p, 1, 0)
-	require.Equal(t, original, draw(p, 1, 0))
-	require.Equal(t, draw(software.NewFramePainter(c), 1, 5), draw(p, 1, 5))
+	original := renderFrame(p, 1, 0)
+	require.Equal(t, original, renderFrame(p, 1, 0))
+	require.Equal(t, renderFrame(software.NewFramePainter(c), 1, 5), renderFrame(p, 1, 5))
 
 	label.Text = "Готово"
 	label.Color = color.NRGBA{G: 255, A: 160}
-	drawn := draw(p, 1, 0)
+	drawn := renderFrame(p, 1, 0)
 	require.NotEqual(t, original, drawn)
-	require.Equal(t, draw(software.NewFramePainter(c), 1, 0), drawn)
-	require.Equal(t, draw(software.NewFramePainter(c), 2, 0), draw(p, 2, 0))
+	require.Equal(t, renderFrame(software.NewFramePainter(c), 1, 0), drawn)
+	require.Equal(t, renderFrame(software.NewFramePainter(c), 2, 0), renderFrame(p, 2, 0))
 }

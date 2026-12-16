@@ -8,6 +8,10 @@ import (
 )
 
 const (
+	channelShift = 8
+)
+
+const (
 	lenColorStringRGB       = lenColorStringRGBShort * 2
 	lenColorStringRGBShort  = 3
 	lenColorStringRGBA      = lenColorStringRGBAShort * 2
@@ -57,15 +61,15 @@ func ToNRGBA(c color.Color) (r, g, b, a uint8) {
 		b = col.B
 		a = col.A
 	case color.NRGBA64:
-		r = uint8(col.R >> 8)
-		g = uint8(col.G >> 8)
-		b = uint8(col.B >> 8)
-		a = uint8(col.A >> 8)
+		r = uint8(col.R >> channelShift)
+		g = uint8(col.G >> channelShift)
+		b = uint8(col.B >> channelShift)
+		a = uint8(col.A >> channelShift)
 	case *color.NRGBA64:
-		r = uint8(col.R >> 8)
-		g = uint8(col.G >> 8)
-		b = uint8(col.B >> 8)
-		a = uint8(col.A >> 8)
+		r = uint8(col.R >> channelShift)
+		g = uint8(col.G >> channelShift)
+		b = uint8(col.B >> channelShift)
+		a = uint8(col.A >> channelShift)
 	// Gray and Gray16 have no alpha component
 	case *color.Gray:
 		r = col.Y
@@ -78,14 +82,14 @@ func ToNRGBA(c color.Color) (r, g, b, a uint8) {
 		b = col.Y
 		a = 0xff
 	case *color.Gray16:
-		r = uint8(col.Y >> 8)
-		g = uint8(col.Y >> 8)
-		b = uint8(col.Y >> 8)
+		r = uint8(col.Y >> channelShift)
+		g = uint8(col.Y >> channelShift)
+		b = uint8(col.Y >> channelShift)
 		a = 0xff
 	case color.Gray16:
-		r = uint8(col.Y >> 8)
-		g = uint8(col.Y >> 8)
-		b = uint8(col.Y >> 8)
+		r = uint8(col.Y >> channelShift)
+		g = uint8(col.Y >> channelShift)
+		b = uint8(col.Y >> channelShift)
 		a = 0xff
 	// Alpha and Alpha16 contain only an alpha component.
 	case color.Alpha:
@@ -102,12 +106,12 @@ func ToNRGBA(c color.Color) (r, g, b, a uint8) {
 		r = 0xff
 		g = 0xff
 		b = 0xff
-		a = uint8(col.A >> 8)
+		a = uint8(col.A >> channelShift)
 	case *color.Alpha16:
 		r = 0xff
 		g = 0xff
 		b = 0xff
-		a = uint8(col.A >> 8)
+		a = uint8(col.A >> channelShift)
 	default:
 		n, _ := color.NRGBAModel.Convert(c).(color.NRGBA)
 		r, g, b, a = n.R, n.G, n.B, n.A

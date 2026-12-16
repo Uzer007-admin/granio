@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"sort"
 	"strings"
 
 	"github.com/Uzer007-admin/granio/v3"
 )
 
+const (
+	maxTransferFormats = 128
+	maxMIMEBytes       = 255
+)
+
 const maxClipboardBytes = 64 << 20
 
-var errClipboardFormat = errors.New("clipboard representation is unavailable")
 var _ granio.ClipboardData = clipboard{}
 
 func (clipboard) Formats() ([]string, error) { return clipboardFormats() }
@@ -24,8 +27,9 @@ func (clipboard) ReadData(format string) ([]byte, error) {
 	}
 	return readClipboardData(format)
 }
+
 func (clipboard) WriteData(data map[string][]byte) error {
-	if len(data) > 128 {
+	if len(data) > maxTransferFormats {
 		return errors.New("clipboard has more than 128 representations")
 	}
 	total := 0
@@ -40,8 +44,9 @@ func (clipboard) WriteData(data map[string][]byte) error {
 	}
 	return writeClipboardData(data)
 }
+
 func validateClipboardFormat(format string) error {
-	if len(format) > 255 || strings.ContainsAny(format, "\x00\r\n") {
+	if len(format) > maxMIMEBytes || strings.ContainsAny(format, "\x00\r\n") {
 		return errors.New("invalid clipboard MIME type")
 	}
 	media, _, err := mime.ParseMediaType(format)
@@ -49,12 +54,4 @@ func validateClipboardFormat(format string) error {
 		return fmt.Errorf("invalid clipboard MIME type %q", format)
 	}
 	return nil
-}
-func sortedClipboardFormats(data map[string][]byte) []string {
-	formats := make([]string, 0, len(data))
-	for format := range data {
-		formats = append(formats, format)
-	}
-	sort.Strings(formats)
-	return formats
 }

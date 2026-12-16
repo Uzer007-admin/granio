@@ -23,13 +23,13 @@ func CaptureOpaque(c granio.Canvas, background color.Color) *image.NRGBA {
 		return nil
 	}
 	if background == nil {
-		background = theme.BackgroundColor()
+		background = theme.Color(theme.ColorNameBackground)
 	}
 	if background == nil {
 		background = color.White
 	}
-	bg := color.NRGBAModel.Convert(background).(color.NRGBA)
-	bg.A = 255
+	bg, _ := color.NRGBAModel.Convert(background).(color.NRGBA)
+	bg.A = 0xff
 	result := image.NewNRGBA(image.Rect(0, 0, source.Bounds().Dx(), source.Bounds().Dy()))
 	draw.Draw(result, result.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
 	draw.Draw(result, result.Bounds(), source, source.Bounds().Min, draw.Over)

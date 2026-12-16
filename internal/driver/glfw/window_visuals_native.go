@@ -67,24 +67,7 @@ func (w *window) applyWindowVisuals() bool {
 	caps.SurfaceKnown = true
 	caps.Backend = desktop.VisualBackendOpaque
 	mode := gl.WindowSurfaceOpaque
-	var surface surfacePainter
-	w.RunWithContext(func() {
-		surface, _ = w.canvas.Painter().(surfacePainter)
-		caps.RendererKnown = true
-		caps.RendererBackdrops = 1 << desktop.BackdropOpaque
-		if surface != nil {
-			caps.AlphaBits = surface.WindowSurfaceAlphaBits()
-			probeMode := gl.WindowSurfaceOpaque
-			if options.Backdrop != desktop.BackdropOpaque {
-				probeMode = gl.WindowSurfaceBackdrop
-			}
-			if surface.SetWindowSurface(probeMode) {
-				if caps.AlphaBits > 0 {
-					caps.RendererBackdrops = (1 << (desktop.BackdropSystemBlur + 1)) - 1
-				}
-			}
-		}
-	})
+	surface := w.probeWindowSurface(options, &caps)
 	status.Selected = desktop.BackdropOpaque
 	status.Reason, status.NativeAccepted, status.NativeCode = w.applyNativeWindowBackdrop(options, status.RequestID, &caps)
 	if status.Reason == desktop.VisualReasonNone && options.Backdrop != desktop.BackdropOpaque {
@@ -119,6 +102,32 @@ func (w *window) applyWindowVisuals() bool {
 			}
 		})
 	}
+	return w.finishVisualFrame(options, status, caps, ready)
+}
+
+func (w *window) probeWindowSurface(options desktop.VisualOptions, caps *desktop.VisualCapabilities) surfacePainter {
+	var surface surfacePainter
+	w.RunWithContext(func() {
+		surface, _ = w.canvas.Painter().(surfacePainter)
+		caps.RendererKnown = true
+		caps.RendererBackdrops = 1 << desktop.BackdropOpaque
+		if surface != nil {
+			caps.AlphaBits = surface.WindowSurfaceAlphaBits()
+			probeMode := gl.WindowSurfaceOpaque
+			if options.Backdrop != desktop.BackdropOpaque {
+				probeMode = gl.WindowSurfaceBackdrop
+			}
+			if surface.SetWindowSurface(probeMode) {
+				if caps.AlphaBits > 0 {
+					caps.RendererBackdrops = (1 << (desktop.BackdropSystemBlur + 1)) - 1
+				}
+			}
+		}
+	})
+	return surface
+}
+
+func (w *window) finishVisualFrame(options desktop.VisualOptions, status desktop.VisualStatus, caps desktop.VisualCapabilities, ready bool) bool {
 	// On fallback/opaque, publish opaque pixels before disabling redirection
 	// alpha. This avoids displaying an old transparent buffer as solid black.
 	hidden := w.viewport.GetAttrib(glfw.Visible) == glfw.False
@@ -127,7 +136,7 @@ func (w *window) applyWindowVisuals() bool {
 		// Wayland blur state is double-buffered. Queue its removal before the
 		// opaque swap, so pixels and effect change in the same surface commit.
 		if status.Selected == desktop.BackdropOpaque && caps.Backend == desktop.VisualBackendWayland {
-			w.clearNativeWindowBackdrop()
+			w.clearBackdropForFrame(options, &status)
 		}
 		preparedNow = w.paintVisualFrames()
 		status.PreparedFrames += preparedNow
@@ -135,14 +144,7 @@ func (w *window) applyWindowVisuals() bool {
 	status.SurfaceReady = ready && preparedNow > 0 && w.presentationReady()
 	status.FirstFrameBeforeShow = status.FirstFrameBeforeShow || hidden && status.SurfaceReady
 	if status.Selected == desktop.BackdropOpaque && status.SurfaceReady && caps.Backend != desktop.VisualBackendWayland {
-		if code, err := w.clearNativeWindowBackdrop(); err != nil {
-			status.NativeAccepted = false
-			status.NativeCode, status.Reason = code, desktop.VisualNativeFailure
-			status.Phase = desktop.VisualFallback
-			if options.Fallback == desktop.VisualFallbackFail || options.Backdrop == desktop.BackdropOpaque {
-				status.Phase = desktop.VisualFailed
-			}
-		}
+		w.clearBackdropForFrame(options, &status)
 	}
 	if !status.SurfaceReady {
 		status.Phase = desktop.VisualFailed
@@ -154,6 +156,17 @@ func (w *window) applyWindowVisuals() bool {
 	caps.CanChangeWithoutRecreate = caps.AlphaSurface && caps.RendererBackdrops.Supports(desktop.BackdropTransparent)
 	w.publishVisualStatus(status, caps)
 	return status.SurfaceReady
+}
+
+func (w *window) clearBackdropForFrame(options desktop.VisualOptions, status *desktop.VisualStatus) {
+	if code, err := w.clearNativeWindowBackdrop(); err != nil {
+		status.NativeAccepted = false
+		status.NativeCode, status.Reason = code, desktop.VisualNativeFailure
+		status.Phase = desktop.VisualFallback
+		if options.Fallback == desktop.VisualFallbackFail || options.Backdrop == desktop.BackdropOpaque {
+			status.Phase = desktop.VisualFailed
+		}
+	}
 }
 
 func (w *window) prepareVisualFirstFrame() bool { return w.applyWindowVisuals() }

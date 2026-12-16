@@ -3,7 +3,7 @@
 package glfw
 
 import (
-	glfw "github.com/Uzer007-admin/glfw/v3.5/glfw"
+	"github.com/Uzer007-admin/glfw/v3.5/glfw"
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/internal/driver"
 )

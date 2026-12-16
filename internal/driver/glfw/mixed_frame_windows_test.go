@@ -128,9 +128,17 @@ func benchmarkNativeMixedFrames(b *testing.B, changing bool, only string) {
 		edges  bool
 		frames int
 	}{
-		{"text", padded, false, 81}, {"stride", padded, false, 81}, {"alpha", alpha, false, 81}, {"move", alpha, false, 81},
-		{"strideEdges", padded, true, 81}, {"alphaEdges", alpha, true, 81}, {"packed", packed, false, 81}, {"packedEdges", packed, true, 81},
-		{"large", large, false, 35}, {"largeEdges", large, true, 35}, {"opaque", opaque, true, 35},
+		{"text", padded, false, 81},
+		{"stride", padded, false, 81},
+		{"alpha", alpha, false, 81},
+		{"move", alpha, false, 81},
+		{"strideEdges", padded, true, 81},
+		{"alphaEdges", alpha, true, 81},
+		{"packed", packed, false, 81},
+		{"packedEdges", packed, true, 81},
+		{"large", large, false, 35},
+		{"largeEdges", large, true, 35},
+		{"opaque", opaque, true, 35},
 	}
 	switch only {
 	case "text":

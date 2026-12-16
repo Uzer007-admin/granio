@@ -16,6 +16,18 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	previewInsetY      = 13
+	presetTransparency = 55
+	maxPreviewBlur     = 50
+	maxPreviewRadius   = 48
+	previewStripes     = 16
+	previewInsetX      = 70
+	sliderValueWidth   = 55
+	sliderHeight       = 31
+	previewHeight      = 265
+)
+
 const workspaceAppearanceKey = "workspace.appearance.v1"
 
 const (
@@ -26,10 +38,12 @@ const (
 	workspaceGroupCount
 )
 
-var workspaceGroupNames = []string{"Редактор", "Боковые панели", "Карточки и меню", "Кнопки и поля"}
-var workspacePresets = []string{"Стекло", "Мягкий", "Чёткий"}
-var workspaceMotionNames = []string{"Плавно", "Быстро", "Выключено"}
-var workspaceBackdropNames = []string{"Непрозрачный", "Прозрачный", "Системное размытие"}
+var (
+	workspaceGroupNames    = []string{"Редактор", "Боковые панели", "Карточки и меню", "Кнопки и поля"}
+	workspacePresets       = []string{"Стекло", "Мягкий", "Чёткий"}
+	workspaceMotionNames   = []string{"Плавно", "Быстро", "Выключено"}
+	workspaceBackdropNames = []string{"Непрозрачный", "Прозрачный", "Системное размытие"}
+)
 
 type workspaceOptics struct {
 	Transparency, Blur int
@@ -47,17 +61,21 @@ type workspaceAppearance struct {
 	BackdropTransparency int
 }
 
+// Каждая строка задаёт прозрачность, размытие и радиус для четырёх групп.
+var workspacePresetValues = [3][workspaceGroupCount][3]int{
+	{{12, 11, 21}, {7, 8, 14}, {9, 10, 12}, {8, 0, 9}},
+	{{30, 17, 27}, {20, 12, 20}, {20, 15, 18}, {10, 3, previewInsetY}},
+	{{0, 0, 6}, {0, 0, 3}, {0, 0, 5}, {0, 0, 4}},
+}
+
+var previewPalette = [...]color.NRGBA{workspaceColor(0x154760), workspaceColor(0xb1d8c0), workspaceColor(0x294456), workspaceColor(0xb78365)}
+
 func workspacePreset(preset int) workspaceAppearance {
-	values := [3][workspaceGroupCount][3]int{
-		{{12, 11, 21}, {7, 8, 14}, {9, 10, 12}, {8, 0, 9}},
-		{{30, 17, 27}, {20, 12, 20}, {20, 15, 18}, {10, 3, 13}},
-		{{0, 0, 6}, {0, 0, 3}, {0, 0, 5}, {0, 0, 4}},
-	}
 	var appearance workspaceAppearance
-	for i, v := range values[preset] {
+	for i, v := range workspacePresetValues[preset] {
 		appearance.Groups[i] = workspaceOptics{v[0], v[1], [4]int{v[2], v[2], v[2], v[2]}, true}
 	}
-	appearance.BackdropTransparency = 55
+	appearance.BackdropTransparency = presetTransparency
 	if preset == 2 {
 		appearance.Motion = 1
 	}
@@ -73,9 +91,9 @@ func loadWorkspaceAppearance(preferences granio.Preferences) workspaceAppearance
 	for i := range value.Groups {
 		g := &value.Groups[i]
 		g.Transparency = min(max(g.Transparency, 0), 100)
-		g.Blur = min(max(g.Blur, 0), 50)
+		g.Blur = min(max(g.Blur, 0), maxPreviewBlur)
 		for j, radius := range g.Radii {
-			g.Radii[j] = min(max(radius, 0), 48)
+			g.Radii[j] = min(max(radius, 0), maxPreviewRadius)
 		}
 		if g.Linked {
 			g.Radii = [4]int{g.Radii[0], g.Radii[0], g.Radii[0], g.Radii[0]}
@@ -161,7 +179,7 @@ func (v *workspaceView) configureBackdrop() {
 func (v *workspaceView) updateBackdrop() {
 	appearance := v.theme.appearance
 	tint := workspaceBase
-	tint.A = uint8(((100-appearance.BackdropTransparency)*255 + 50) / 100)
+	tint.A = uint8(((100-min(100, max(0, appearance.BackdropTransparency)))*0xff + 100/2) / 100)
 	_ = desktop.SetWindowBackdropTint(v.w, tint)
 	visuals, ok := v.w.(desktop.WindowVisuals)
 	if !ok {
@@ -277,7 +295,7 @@ func (v *workspaceView) showAppearance() {
 	}
 	appearance := v.theme.appearance
 	group, binding := workspaceEditor, false
-	preview := v.makeMaterial(group, workspaceColor(0x383838), true)
+	preview := v.makeMaterial(group, composerTint, true)
 	status := widget.NewLabel("")
 	windowStatus := widget.NewLabel("")
 	windowStatus.Wrapping = granio.TextWrapWord
@@ -285,8 +303,8 @@ func (v *workspaceView) showAppearance() {
 		previewWidth  = 480
 		previewHeight = 92
 	)
-	colors := [...]color.NRGBA{workspaceColor(0x154760), workspaceColor(0xb1d8c0), workspaceColor(0x294456), workspaceColor(0xb78365)}
-	stripes := make([]*canvas.Rectangle, 16)
+	colors := previewPalette
+	stripes := make([]*canvas.Rectangle, previewStripes)
 	objects := make([]granio.CanvasObject, 0, len(stripes)+1)
 	for i := range stripes {
 		stripes[i] = canvas.NewRectangle(colors[i%len(colors)])
@@ -298,7 +316,7 @@ func (v *workspaceView) showAppearance() {
 		for i, stripe := range stripes {
 			workspacePlace(stripe, float32(i)*step, 0, step, s.Height)
 		}
-		workspacePlace(preview.material, 70, 13, s.Width-140, s.Height-26)
+		workspacePlace(preview.material, previewInsetX, previewInsetY, s.Width-(2*previewInsetX), s.Height-(2*previewInsetY))
 	}, objects...)
 	effectText := func(effect canvas.MaterialEffect) {
 		text := [...]string{"Подготовка образца…", "Полупрозрачная заливка", "Непрозрачная заливка", "Аппаратное размытие", "Размытие в программном режиме"}[effect]
@@ -321,7 +339,7 @@ func (v *workspaceView) showAppearance() {
 		value := widget.NewLabel("")
 		value.Alignment = granio.TextAlignTrailing
 		slider.OnChanged = func(input float64) {
-			number := int(input + .5)
+			number := int(input + 0.5)
 			value.SetText(fmt.Sprintf("%d%s", number, unit))
 			if !binding {
 				update(number)
@@ -334,17 +352,17 @@ func (v *workspaceView) showAppearance() {
 			}
 		}
 		slider.OnChanged(0)
-		row := container.NewBorder(nil, nil, label, container.NewGridWrap(granio.NewSize(55, 31), value), slider)
+		row := container.NewBorder(nil, nil, label, container.NewGridWrap(granio.NewSize(sliderValueWidth, sliderHeight), value), slider)
 		return slider, label, row
 	}
 	binding = true
 	transparency, _, transparencyRow := newSlider("Прозрачность", "%", 100, func(value int) { appearance.Groups[group].Transparency = value })
-	radius, _, radiusRow := newSlider("Радиус размытия", " dp", 50, func(value int) { appearance.Groups[group].Blur = value })
+	radius, _, radiusRow := newSlider("Радиус размытия", " dp", maxPreviewBlur, func(value int) { appearance.Groups[group].Blur = value })
 	var cornerSliders [4]*widget.Slider
 	var firstCornerLabel *widget.Label
 	var cornerRows []granio.CanvasObject
 	for i, name := range []string{"Верхний левый", "Верхний правый", "Нижний правый", "Нижний левый"} {
-		slider, label, row := newSlider(name, " dp", 48, func(value int) {
+		slider, label, row := newSlider(name, " dp", maxPreviewRadius, func(value int) {
 			g := &appearance.Groups[group]
 			g.Radii[i] = value
 			if g.Linked {
@@ -452,7 +470,7 @@ func (v *workspaceView) showAppearance() {
 	window := container.NewVBox(backdrop, behindRow, windowStatus)
 	addTab := func(name string, content granio.CanvasObject, footer granio.CanvasObject) *container.TabItem {
 		scroll := container.NewVScroll(content)
-		scroll.SetMinSize(granio.NewSize(previewWidth, 265))
+		scroll.SetMinSize(granio.NewSize(previewWidth, previewHeight))
 		return container.NewTabItem(name, container.NewBorder(nil, footer, nil, nil, scroll))
 	}
 	tabs := container.NewAppTabs(addTab("Элементы", controls, container.NewVBox(sample, status)), addTab("Фон за окном", window, nil))

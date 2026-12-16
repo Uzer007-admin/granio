@@ -95,8 +95,8 @@
     "directory": "ecosystem/work/granio-tools/mobile-bridge"
   },
   "github.com/Uzer007-admin/granio/v3": {
-    "version": "v3.1.0",
-    "commit": "refs/tags/v3.1.0",
+    "version": "v3.1.1",
+    "commit": "refs/tags/v3.1.1",
     "directory": "."
   },
   "github.com/Uzer007-admin/glfw": {

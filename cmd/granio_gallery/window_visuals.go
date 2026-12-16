@@ -11,7 +11,18 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	patchHeight      = 95
+	patchRadius      = 12
+	alphaStepPercent = 25
+)
+
 var galleryBackdrops = []desktop.WindowBackdrop{desktop.BackdropOpaque, desktop.BackdropTransparent, desktop.BackdropSystemBlur, desktop.BackdropMica, desktop.BackdropMicaAlt, desktop.BackdropDesktopAcrylic}
+
+var (
+	alphaLevels     = [...]uint8{0, 64, 128, 192, 255}
+	alphaPatchColor = color.NRGBA{R: 32, G: 176, B: 240, A: 255}
+)
 
 func galleryBackdrop(value string) (desktop.WindowBackdrop, error) {
 	switch value {
@@ -66,11 +77,13 @@ func galleryWindowVisuals(w granio.Window, initial desktop.WindowBackdrop) grani
 		selectBackdrop.Disable()
 	}
 	patches := make([]granio.CanvasObject, 0, 5)
-	for i, a := range []uint8{0, 64, 128, 192, 255} {
-		r := canvas.NewRectangle(color.NRGBA{R: 32, G: 176, B: 240, A: a})
-		r.SetMinSize(granio.NewSize(100, 95))
-		r.CornerRadius = 12
-		patches = append(patches, container.NewVBox(widget.NewLabel(fmt.Sprintf("Alpha %d%%", i*25)), r))
+	for i, a := range alphaLevels {
+		swatch := alphaPatchColor
+		swatch.A = a
+		r := canvas.NewRectangle(swatch)
+		r.SetMinSize(granio.NewSize(100, patchHeight))
+		r.CornerRadius = patchRadius
+		patches = append(patches, container.NewVBox(widget.NewLabel(fmt.Sprintf("Alpha %d%%", i*alphaStepPercent)), r))
 	}
 	text := widget.NewLabel("Transparent показывает окна сзади. System Blur запрашивает системное размытие; при недоступности эффектов окно становится непрозрачным. Mica и Mica Alt используют системный фон Windows. Поместите под галереей цветное окно.")
 	text.Wrapping = granio.TextWrapWord

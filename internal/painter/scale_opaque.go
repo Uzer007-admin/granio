@@ -8,6 +8,16 @@ import (
 	"golang.org/x/image/draw"
 )
 
+const (
+	smoothRowCount = 8
+	maxSmoothSide  = 4096
+)
+
+const (
+	minSmoothArea  = 128 * 1024
+	bitsPerChannel = 8
+)
+
 // The generic smoother stores four float64 components per intermediate
 // pixel. For a large opaque image around the canvas size only the rows
 // within the current Catmull-Rom footprint are needed. At most a 2:1
@@ -16,7 +26,7 @@ import (
 // prevent fused multiply-add from changing half-way cases on FMA CPUs.
 type smoothSpan struct {
 	first, count int
-	weights      [8]float64
+	weights      [smoothRowCount]float64
 	norm         float64
 }
 
@@ -42,11 +52,13 @@ func smoothWeights(index, from, to int) smoothSpan {
 	return s
 }
 
-type smoothRGB struct{ r, g, b float64 }
-type smoothRows struct {
-	columns []smoothSpan
-	pixels  []smoothRGB
-}
+type (
+	smoothRGB  struct{ r, g, b float64 }
+	smoothRows struct {
+		columns []smoothSpan
+		pixels  []smoothRGB
+	}
+)
 
 // Retain at most one scratch area, bounded by the maximum width below.
 // Concurrent scalers never share the storage or retain source images.
@@ -59,7 +71,7 @@ func TryScaleOpaque(dst *image.NRGBA, src image.Image) bool {
 		return false
 	}
 	d, s := dst.Bounds().Size(), src.Bounds().Size()
-	if d == s || d.X > 4096 || d.Y > 4096 || d.X*d.Y < 128*1024 || s.X > 2*d.X || s.Y > 2*d.Y {
+	if d == s || d.X > maxSmoothSide || d.Y > maxSmoothSide || d.X*d.Y < minSmoothArea || s.X > 2*d.X || s.Y > 2*d.Y {
 		return false
 	}
 	var pixels []byte
@@ -77,20 +89,20 @@ func TryScaleOpaque(dst *image.NRGBA, src image.Image) bool {
 	}
 	work := spareRows.Swap(nil)
 	if work == nil || cap(work.columns) < d.X {
-		work = &smoothRows{make([]smoothSpan, d.X), make([]smoothRGB, 8*d.X)}
+		work = &smoothRows{make([]smoothSpan, d.X), make([]smoothRGB, smoothRowCount*d.X)}
 	}
 	columns := work.columns[:d.X]
 	for x := range columns {
 		columns[x] = smoothWeights(x, s.X, d.X)
-		columns[x].norm /= 65535
+		columns[x].norm /= 0xffff
 	}
 	next := 0
 	for y := range d.Y {
 		v := smoothWeights(y, s.Y, d.Y)
-		var rows [8][]smoothRGB
+		var rows [smoothRowCount][]smoothRGB
 		for i := range v.count {
 			sy := v.first + i
-			offset := (sy % 8) * d.X
+			offset := (sy % smoothRowCount) * d.X
 			row := work.pixels[offset : offset+d.X]
 			rows[i] = row
 			if sy >= next {
@@ -111,7 +123,7 @@ func TryScaleOpaque(dst *image.NRGBA, src image.Image) bool {
 			pixel[0] = smoothByte(sum.r * v.norm)
 			pixel[1] = smoothByte(sum.g * v.norm)
 			pixel[2] = smoothByte(sum.b * v.norm)
-			pixel[3] = 255
+			pixel[3] = 0xff
 		}
 	}
 	spareRows.CompareAndSwap(nil, work)
@@ -124,14 +136,14 @@ func smoothRow(dst []smoothRGB, src []byte, columns []smoothSpan) {
 		var sum smoothRGB
 		for i, w := range span.weights[:span.count] {
 			p := src[(span.first+i)*4:][:3]
-			sum.r += float64(float64(uint32(p[0])*257) * w)
-			sum.g += float64(float64(uint32(p[1])*257) * w)
-			sum.b += float64(float64(uint32(p[2])*257) * w)
+			sum.r += float64(float64(uint32(p[0])*expand8To16) * w)
+			sum.g += float64(float64(uint32(p[1])*expand8To16) * w)
+			sum.b += float64(float64(uint32(p[2])*expand8To16) * w)
 		}
 		dst[x] = smoothRGB{sum.r * span.norm, sum.g * span.norm, sum.b * span.norm}
 	}
 }
 
 func smoothByte(v float64) uint8 {
-	return uint8(min(65535, max(0, int(float64(v*65535)+0.5))) >> 8)
+	return uint8(min(0xffff, max(0, int(float64(v*0xffff)+0.5))) >> bitsPerChannel)
 }

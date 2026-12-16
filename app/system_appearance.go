@@ -47,29 +47,6 @@ func (s *settings) applySystemAppearancePreferences(snapshot granio.SystemAppear
 	s.apply()
 }
 
-func (s *settings) queueSystemAppearance(ctx context.Context, snapshot granio.SystemAppearance) {
-	// Native callbacks publish values only. The UI reads the newest value once,
-	// even if hundreds of OS events arrive while a layout is being performed.
-	if previous := s.appearance.Load(); previous != nil && snapshot.Generation <= previous.Generation {
-		snapshot.Generation = previous.Generation + 1
-	}
-	s.appearance.Store(&snapshot)
-	app := granio.CurrentApp()
-	if app == nil || app.Settings() != s {
-		return
-	}
-	s.dispatchLatestAppearance(ctx, func(apply func()) {
-		granio.Do(func() {
-			app := granio.CurrentApp()
-			if app == nil || app.Settings() != s {
-				s.appearanceQueued.Store(false)
-				return
-			}
-			apply()
-		})
-	})
-}
-
 func (s *settings) stopSystemAppearance() {
 	s.appearanceMu.Lock()
 	s.appearanceStopped = true

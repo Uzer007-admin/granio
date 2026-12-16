@@ -7,6 +7,19 @@ import (
 	"github.com/Uzer007-admin/granio/v3/canvas"
 )
 
+const (
+	sampleCount        = 16
+	denseFrameCooldown = 16
+	sampleStride       = 7
+	sampleAgreement    = 12
+	compareBlockBytes  = 1024
+	compareLineBytes   = 64
+)
+
+const (
+	rasterCompareBytes = 32 << 10
+)
+
 // Keep at most one exact snapshot for a repeatedly edited large raster.
 // Continuously changing video, one-shot images and larger frames keep the
 // bounded upload path. The probe decides whether to allocate, never whether
@@ -14,7 +27,7 @@ import (
 const maxRasterSnapshot = 8 << 20
 
 type rasterHistory struct {
-	sample [16][4]byte
+	sample [sampleCount][4]byte
 	stable int
 	dense  bool
 	pixels []byte
@@ -37,7 +50,7 @@ func (u *textureUpload) sparseUpload(ctx context, src pixelRows, w, h int, r *ca
 		hits := 0
 		for i := range hist.sample {
 			y := (2*i + 1) * h / (2 * len(hist.sample))
-			x := ((i * 7) % len(hist.sample)) * w / len(hist.sample)
+			x := ((i * sampleStride) % len(hist.sample)) * w / len(hist.sample)
 			at := y*src.stride + 4*x
 			v := [4]byte(src.pix[at : at+4])
 			if v == hist.sample[i] {
@@ -45,7 +58,7 @@ func (u *textureUpload) sparseUpload(ctx context, src pixelRows, w, h int, r *ca
 			}
 			hist.sample[i] = v
 		}
-		if !same || hits < 12 {
+		if !same || hits < sampleAgreement {
 			hist.stable = 0
 			return false
 		}
@@ -65,7 +78,7 @@ func (u *textureUpload) sparseUpload(ctx context, src pixelRows, w, h int, r *ca
 			// Return to direct streaming. Avoid repeated growth if the
 			// scene alternates between video and short pauses.
 			hist.pixels = nil
-			hist.stable = -16
+			hist.stable = -denseFrameCooldown
 			hist.dense = false
 			return false
 		}
@@ -117,7 +130,7 @@ func (src pixelRows) sendSpan(ctx context, pixels []byte, w, top, bottom int) {
 	// A reported block contains at least one difference. Locate the
 	// first and last differing pixel, keeping all four channels together.
 	left, right := 0, row
-	for _, step := range [...]int{1024, 64, 4} {
+	for _, step := range [...]int{compareBlockBytes, compareLineBytes, 4} {
 		for right-left > step && bytes.Equal(old[left:left+step], next[left:left+step]) {
 			left += step
 		}
@@ -126,12 +139,13 @@ func (src pixelRows) sendSpan(ctx context, pixels []byte, w, top, bottom int) {
 		}
 	}
 	dst := old[left:right]
-	src.pix = next[left:right]
+	span := src
+	span.pix = next[left:right]
 	width := len(dst) / 4
-	src.pack(dst, width, 1)
+	span.pack(dst, width, 1)
 	ctx.TexSubImage2D(texture2D, 0, left/4, top, width, 1, colorFormatRGBA, unsignedByte, dst)
 	if src.straight {
-		copy(dst, src.pix)
+		copy(dst, span.pix)
 	}
 }
 
@@ -139,7 +153,8 @@ func (src pixelRows) sendSpan(ctx context, pixels []byte, w, top, bottom int) {
 // and cap the number of driver calls even for scattered edits.
 func (src pixelRows) changedRows(pixels []byte, row, h int) (spans [4]image.Rectangle, sparse bool) {
 	count, total := 0, 0
-	rows := max(1, (32<<10)/row)
+	var last *image.Rectangle
+	rows := max(1, rasterCompareBytes/row)
 	for top := 0; top < h; top += rows {
 		bottom := min(h, top+rows)
 		part := src
@@ -147,12 +162,12 @@ func (src pixelRows) changedRows(pixels []byte, row, h int) (spans [4]image.Rect
 		if part.matches(pixels[top*row:bottom*row], row, bottom-top) {
 			continue
 		}
-		if count > 0 && (count == len(spans) || spans[count-1].Max.Y == top) {
-			last := &spans[count-1]
+		if last != nil && (count == len(spans) || last.Max.Y == top) {
 			total += bottom - last.Max.Y
 			last.Max.Y = bottom
 		} else {
-			spans[count] = image.Rect(0, top, row/4, bottom)
+			last = &spans[count]
+			*last = image.Rect(0, top, row/4, bottom)
 			count++
 			total += bottom - top
 		}
@@ -181,12 +196,12 @@ func (src pixelRows) sendRows(ctx context, pixels []byte, w, top, bottom int) {
 	}
 }
 
-func (s pixelRows) matches(packed []byte, row, h int) bool {
-	if s.stride == row {
-		return bytes.Equal(packed, s.pix[:len(packed)])
+func (src pixelRows) matches(packed []byte, row, h int) bool {
+	if src.stride == row {
+		return bytes.Equal(packed, src.pix[:len(packed)])
 	}
 	for i := range h {
-		if !bytes.Equal(packed[i*row:][:row], s.pix[i*s.stride:][:row]) {
+		if !bytes.Equal(packed[i*row:][:row], src.pix[i*src.stride:][:row]) {
 			return false
 		}
 	}

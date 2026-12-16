@@ -66,8 +66,10 @@ func SetFontMetrics(text string, fontSize float32, style granio.TextStyle, sourc
 		name = source.Name()
 	}
 	ent := fontSizeEntry{text, fontSize, style, name}
-	metric := &fontMetric{size: size, baseLine: base, entry: ent,
-		bytes: int64(len(text)+len(name)) + int64(unsafe.Sizeof(fontMetric{})) + int64(unsafe.Sizeof(fontSizeEntry{}))}
+	metric := &fontMetric{
+		size: size, baseLine: base, entry: ent,
+		bytes: int64(len(text)+len(name)) + int64(unsafe.Sizeof(fontMetric{})) + int64(unsafe.Sizeof(fontSizeEntry{})),
+	}
 	metric.setAlive()
 	fontSizeLock.Lock()
 	limits := GetLimits()

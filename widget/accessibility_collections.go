@@ -9,9 +9,12 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/cache"
 )
 
-func (s *Slider) AccessibilityNumericValue() (float64, float64, float64, float64) {
+// AccessibilityNumericValue возвращает значение, его границы и шаг изменения.
+func (s *Slider) AccessibilityNumericValue() (value, minimum, maximum, step float64) {
 	return s.Value, s.Min, s.Max, s.Step
 }
+
+// AccessibilitySetNumericValue запрашивает изменение значения и сообщает, принято ли оно.
 func (s *Slider) AccessibilitySetNumericValue(value float64) bool {
 	if s.Disabled() || math.IsNaN(value) || math.IsInf(value, 0) || value < s.Min || value > s.Max {
 		return false
@@ -19,23 +22,40 @@ func (s *Slider) AccessibilitySetNumericValue(value float64) bool {
 	s.SetValue(value)
 	return true
 }
+
+// AccessibilityState сообщает текущее состояние элемента.
 func (s *Slider) AccessibilityState() granio.AccessibleState {
 	return granio.AccessibleState{Disabled: s.Disabled(), Focused: s.focused, ReadOnly: s.Disabled()}
 }
-func (p *ProgressBar) AccessibilityNumericValue() (float64, float64, float64, float64) {
+
+// AccessibilityNumericValue возвращает значение, его границы и шаг изменения.
+func (p *ProgressBar) AccessibilityNumericValue() (value, minimum, maximum, step float64) {
 	return p.Value, p.Min, p.Max, 0
 }
+
+// AccessibilitySetNumericValue запрашивает изменение значения и сообщает, принято ли оно.
 func (*ProgressBar) AccessibilitySetNumericValue(float64) bool { return false }
+
+// AccessibilityState сообщает текущее состояние элемента.
 func (*ProgressBar) AccessibilityState() granio.AccessibleState {
 	return granio.AccessibleState{ReadOnly: true}
 }
 
-func (l *List) AccessibilityCanSelectMultiple() bool  { return l.SelectionMode == SelectionMultiple }
-func (t *Tree) AccessibilityCanSelectMultiple() bool  { return t.SelectionMode == SelectionMultiple }
+// AccessibilityCanSelectMultiple сообщает, допускается ли множественный выбор.
+func (l *List) AccessibilityCanSelectMultiple() bool { return l.SelectionMode == SelectionMultiple }
+
+// AccessibilityCanSelectMultiple сообщает, допускается ли множественный выбор.
+func (t *Tree) AccessibilityCanSelectMultiple() bool { return t.SelectionMode == SelectionMultiple }
+
+// AccessibilityCanSelectMultiple сообщает, допускается ли множественный выбор.
 func (t *Table) AccessibilityCanSelectMultiple() bool { return t.SelectionMode == SelectionMultiple }
+
+// AccessibilitySelection возвращает выбранные индексы и признак множественного выбора.
 func (l *List) AccessibilitySelection() ([]int, bool) {
 	return l.Selected(), l.SelectionMode == SelectionMultiple
 }
+
+// AccessibilitySelectIndex изменяет выделение по индексу.
 func (l *List) AccessibilitySelectIndex(index int, selected, extend bool) bool {
 	if l.Length == nil || index < 0 || index >= l.Length() {
 		return false
@@ -49,12 +69,16 @@ func (l *List) AccessibilitySelectIndex(index int, selected, extend bool) bool {
 	}
 	return true
 }
+
 func (li *listItem) AccessibilityIdentity() string {
 	return fmt.Sprintf("list:%p:%d", li.collection, li.index)
 }
+
 func (li *listItem) AccessibilityCollectionIndex() (granio.CanvasObject, int) {
 	return li.collection, li.index
 }
+
+// AccessibilitySelection возвращает выбранные индексы и признак множественного выбора.
 func (t *Tree) AccessibilitySelection() ([]int, bool) {
 	rows, selected := t.selectionRows(), make([]int, 0, len(t.selected))
 	for i, row := range rows {
@@ -64,6 +88,8 @@ func (t *Tree) AccessibilitySelection() ([]int, bool) {
 	}
 	return selected, t.SelectionMode == SelectionMultiple
 }
+
+// AccessibilitySelectIndex изменяет выделение по индексу.
 func (t *Tree) AccessibilitySelectIndex(index int, selected, extend bool) bool {
 	rows := t.selectionRows()
 	if index < 0 || index >= len(rows) {
@@ -79,10 +105,14 @@ func (t *Tree) AccessibilitySelectIndex(index int, selected, extend bool) bool {
 	}
 	return true
 }
+
 func (n *treeNode) AccessibilityIdentity() string { return fmt.Sprintf("tree:%p:%s", n.tree, n.uid) }
+
 func (n *treeNode) AccessibilityCollectionIndex() (granio.CanvasObject, int) {
-	r := cache.Renderer(n.tree).(*treeRenderer)
-	content := cache.Renderer(r.content).(*treeContentRenderer)
+	content := n.tree.contentRenderer()
+	if content == nil {
+		return n.tree, -1
+	}
 	content.prepareGeometry()
 	index, ok := content.rowIndex[n.uid]
 	if !ok {
@@ -90,12 +120,16 @@ func (n *treeNode) AccessibilityCollectionIndex() (granio.CanvasObject, int) {
 	}
 	return n.tree, index
 }
-func (t *Table) AccessibilityTableSize() (int, int) {
+
+// AccessibilityTableSize возвращает число строк и столбцов.
+func (t *Table) AccessibilityTableSize() (rows, columns int) {
 	if t.Length == nil {
 		return 0, 0
 	}
 	return t.Length()
 }
+
+// AccessibilityVisibleCells перечисляет видимые ячейки таблицы.
 func (t *Table) AccessibilityVisibleCells() []granio.AccessibleTableCell {
 	if t.cells == nil {
 		return nil
@@ -116,6 +150,8 @@ func (t *Table) AccessibilityVisibleCells() []granio.AccessibleTableCell {
 	})
 	return result
 }
+
+// AccessibilityTableCell возвращает объект ячейки по строке и столбцу.
 func (t *Table) AccessibilityTableCell(row, column int) granio.CanvasObject {
 	rows, cols := t.AccessibilityTableSize()
 	if row < 0 || column < 0 || row >= rows || column >= cols {
@@ -126,9 +162,14 @@ func (t *Table) AccessibilityTableCell(row, column int) granio.CanvasObject {
 	if t.cells == nil {
 		return nil
 	}
-	r := cache.Renderer(t.cells).(*tableCellsRenderer)
+	r, ok := cache.Renderer(t.cells).(*tableCellsRenderer)
+	if !ok {
+		return nil
+	}
 	return r.visible[id]
 }
+
+// AccessibilitySelection возвращает выбранные индексы и признак множественного выбора.
 func (t *Table) AccessibilitySelection() ([]int, bool) {
 	_, cols := t.AccessibilityTableSize()
 	selected := t.Selected()
@@ -138,6 +179,8 @@ func (t *Table) AccessibilitySelection() ([]int, bool) {
 	}
 	return result, t.SelectionMode == SelectionMultiple
 }
+
+// AccessibilitySelectIndex изменяет выделение по индексу.
 func (t *Table) AccessibilitySelectIndex(index int, selected, extend bool) bool {
 	rows, cols := t.AccessibilityTableSize()
 	if cols <= 0 || index < 0 || index/cols >= rows {

@@ -16,6 +16,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	textureChannelShift = 8
+)
+
 const floatEqualityThreshold = 1e-9
 
 var noTexture = Texture(cache.NoTexture)
@@ -130,7 +134,7 @@ func (p *painter) getTexture(object granio.CanvasObject, creator func(canvasObje
 	return Texture(texture), nil
 }
 
-func textureSize(img image.Image) (int, int) {
+func textureSize(img image.Image) (width, height int) {
 	if img == nil || img.Bounds().Empty() {
 		return 0, 0
 	}
@@ -154,13 +158,13 @@ func (p *painter) imgToTexture(img image.Image, textureFilter canvas.ImageScale)
 	return texture
 }
 
-func (u *textureUpload) prepare(img image.Image) ([]byte, int, int) {
+func (u *textureUpload) prepare(img image.Image) (data []byte, width, height int) {
 	if img == nil {
 		return nil, 0, 0
 	}
 	if i, ok := img.(*image.Uniform); ok {
 		r, g, b, a := i.RGBA()
-		return []byte{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}, 1, 1
+		return []byte{uint8((r >> textureChannelShift) & 0xff), uint8((g >> textureChannelShift) & 0xff), uint8((b >> textureChannelShift) & 0xff), uint8((a >> textureChannelShift) & 0xff)}, 1, 1
 	}
 	rgba := u.rgba(img)
 	if len(rgba.Pix) == 0 {

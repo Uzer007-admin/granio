@@ -50,14 +50,22 @@ func (c *glCanvas) Capture() image.Image {
 	return img
 }
 
+type canvasCapturer interface {
+	CaptureCanvas(granio.Canvas, func()) (image.Image, error)
+}
+
+type backBufferCapturer interface {
+	CaptureBack(granio.Canvas) image.Image
+}
+
 var _ desktop.CanvasCapture = (*glCanvas)(nil)
 
 func (c *glCanvas) CaptureWithError() (image.Image, error) {
 	var img image.Image
 	err := desktop.ErrCaptureUnavailable
 	capture := func() {
-		w := c.context.(*window)
-		if w.closing || w.viewport == nil {
+		w, ok := c.context.(*window)
+		if !ok || w == nil || w.closing || w.viewport == nil {
 			return
 		}
 		if w.softwareCaptureUnavailable() {
@@ -65,9 +73,7 @@ func (c *glCanvas) CaptureWithError() (image.Image, error) {
 		}
 		err = nil
 		w.RunWithContext(func() {
-			if painter, ok := c.Painter().(interface {
-				CaptureCanvas(granio.Canvas, func()) (image.Image, error)
-			}); ok {
+			if painter, ok := c.Painter().(canvasCapturer); ok {
 				img, err = painter.CaptureCanvas(c, func() {
 					if w.softwareRendering() && !w.visible {
 						// A hidden native window can be wider than the requested
@@ -85,10 +91,8 @@ func (c *glCanvas) CaptureWithError() (image.Image, error) {
 				})
 				return
 			}
-			if painter, ok := c.Painter().(interface {
-				CaptureBack(granio.Canvas) image.Image
-			}); ok {
-				updateGLContext(c.context.(*window))
+			if painter, ok := c.Painter().(backBufferCapturer); ok {
+				updateGLContext(w)
 				c.FreeDirtyTextures()
 				c.paint(c.Size())
 				img = painter.CaptureBack(c)

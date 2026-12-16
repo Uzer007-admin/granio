@@ -6,6 +6,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	defaultTreeColumnWidth = 120
+)
+
 // TreeTable displays a virtualized hierarchy with aligned columns. The first
 // column contains the tree expander. Tree's selection, keyboard navigation and
 // asynchronous bindings remain available through the embedded Tree.
@@ -21,9 +25,12 @@ type TreeTable struct {
 // NewTreeTable creates a hierarchy with columns equal in width until changed by
 // SetColumnWidth. Cells are created for viewport rows and recycled while scrolling.
 func NewTreeTable(children func(TreeNodeID) []TreeNodeID, branch func(TreeNodeID) bool, columns int,
-	create func(int) granio.CanvasObject, update func(TreeNodeID, int, granio.CanvasObject)) *TreeTable {
-	t := &TreeTable{Columns: max(0, columns), CreateCell: create, UpdateCell: update,
-		columnWidths: make(map[int]float32), depths: make(map[TreeNodeID]int)}
+	create func(int) granio.CanvasObject, update func(TreeNodeID, int, granio.CanvasObject),
+) *TreeTable {
+	t := &TreeTable{
+		Columns: max(0, columns), CreateCell: create, UpdateCell: update,
+		columnWidths: make(map[int]float32), depths: make(map[TreeNodeID]int),
+	}
 	t.ChildUIDs = func(id TreeNodeID) []TreeNodeID {
 		if children == nil {
 			return nil
@@ -41,7 +48,10 @@ func NewTreeTable(children func(TreeNodeID) []TreeNodeID, branch func(TreeNodeID
 	t.IsBranch = branch
 	t.CreateNode = func(bool) granio.CanvasObject { return newTreeTableRow(t) }
 	t.UpdateNode = func(id TreeNodeID, _ bool, object granio.CanvasObject) {
-		row := object.(*treeTableRow)
+		row, ok := object.(*treeTableRow)
+		if !ok {
+			return
+		}
 		row.depth = t.depths[id]
 		for col, cell := range row.cells {
 			if t.UpdateCell != nil {
@@ -69,7 +79,7 @@ func (t *TreeTable) ColumnWidth(column int) float32 {
 	if width, ok := t.columnWidths[column]; ok {
 		return width
 	}
-	return 120
+	return defaultTreeColumnWidth
 }
 
 type treeTableRow struct {
@@ -96,7 +106,7 @@ func (row *treeTableRow) CreateRenderer() granio.WidgetRenderer {
 
 type treeTableRowRenderer struct{ row *treeTableRow }
 
-func (r *treeTableRowRenderer) Destroy()                       {}
+func (*treeTableRowRenderer) Destroy()                         {}
 func (r *treeTableRowRenderer) Objects() []granio.CanvasObject { return r.row.cells }
 func (r *treeTableRowRenderer) MinSize() granio.Size {
 	var size granio.Size

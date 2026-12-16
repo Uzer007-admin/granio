@@ -23,11 +23,13 @@ func openNativeAppearanceProbe() (*nativeAppearanceProbe, error) {
 	}
 	return &nativeAppearanceProbe{p}, nil
 }
+
 func (p *nativeAppearanceProbe) read() (granio.SystemAppearance, uint32) {
 	var raw C.FyneAppearanceSnapshot
 	C.fyne_appearance_read(p.native, &raw)
 	return windowsAppearance(raw), uint32(raw.subscriptions)
 }
+
 func (p *nativeAppearanceProbe) diagnostics() map[string]any {
 	var raw C.FyneAppearanceSnapshot
 	C.fyne_appearance_read(p.native, &raw)
@@ -41,6 +43,7 @@ func (p *nativeAppearanceProbe) notify() { C.fyne_appearance_notify(p.native) }
 func (p *nativeAppearanceProbe) postSettingsMessage() bool {
 	return C.fyne_appearance_post_settings_message(p.native) != 0
 }
+
 func (p *nativeAppearanceProbe) wait(ms uint32) int {
 	return int(C.fyne_appearance_wait(p.native, C.uint32_t(ms)))
 }

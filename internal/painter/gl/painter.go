@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/canvas"
@@ -257,12 +258,22 @@ func (p *painter) StartClipping(pos granio.Position, size granio.Size) {
 	}
 	// Round the edges together with the intersected parent clip. At fractional
 	// scales the rounded origin plus a rounded length can add an extra pixel.
-	box := [4]int32{x0, int32(height) - y1, max(0, x1-x0), max(0, y1-y0)}
+	box := [4]int32{x0, scissorCoordinate(height) - y1, max(0, x1-x0), max(0, y1-y0)}
 	p.setScissor(box)
 }
 
+func scissorCoordinate(pixel int) int32 {
+	if pixel > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if pixel < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(pixel)
+}
+
 func (p *painter) scissorRect(region image.Rectangle) {
-	p.setScissor([4]int32{int32(region.Min.X), int32(p.fbHeight - region.Max.Y), int32(region.Dx()), int32(region.Dy())})
+	p.setScissor([4]int32{scissorCoordinate(region.Min.X), scissorCoordinate(p.fbHeight - region.Max.Y), scissorCoordinate(region.Dx()), scissorCoordinate(region.Dy())})
 }
 
 func (p *painter) setScissor(box [4]int32) {
@@ -325,24 +336,26 @@ const (
 	quadStage
 )
 
-var vertexSources = [...][]byte{shaderVertPassthrough2D, shaderVertTexturedPassthrough2D, shaderVertGlyph, shaderVertLine, shaderVertQuad}
-var builtinPrograms = [...]struct {
-	stage    int
-	fragment []byte
-	size     int
-}{
-	builtinArbitraryPolygon: {quadStage, shaderFragArbitraryPolygon, coordinatesSizeRectangle},
-	builtinArc:              {quadStage, shaderFragArc, coordinatesSizeRectangle},
-	builtinBezierCurve:      {quadStage, shaderFragBezierCurve, coordinatesSizeRectangle},
-	builtinBlur:             {texturedStage, shaderFragBlur, coordinatesSizeRectangleWithTexture},
-	builtinEllipse:          {quadStage, shaderFragEllipse, coordinatesSizeRectangle},
-	builtinGlyph:            {glyphStage, shaderFragGlyph, 6 * glyphVertexFloats},
-	builtinLine:             {lineStage, shaderFragLine, coordinatesSizeLine},
-	builtinPolygon:          {quadStage, shaderFragPolygon, coordinatesSizeRectangle},
-	builtinRectangle:        {quadStage, shaderFragRectangle, coordinatesSizeRectangle},
-	builtinRoundRectangle:   {quadStage, shaderFragRoundRectangle, coordinatesSizeRectangle},
-	builtinSimple:           {quadStage, shaderFragSimple, coordinatesSizeRectangleWithTexture},
-}
+var (
+	vertexSources   = [...][]byte{shaderVertPassthrough2D, shaderVertTexturedPassthrough2D, shaderVertGlyph, shaderVertLine, shaderVertQuad}
+	builtinPrograms = [...]struct {
+		stage    int
+		fragment []byte
+		size     int
+	}{
+		builtinArbitraryPolygon: {quadStage, shaderFragArbitraryPolygon, coordinatesSizeRectangle},
+		builtinArc:              {quadStage, shaderFragArc, coordinatesSizeRectangle},
+		builtinBezierCurve:      {quadStage, shaderFragBezierCurve, coordinatesSizeRectangle},
+		builtinBlur:             {texturedStage, shaderFragBlur, coordinatesSizeRectangleWithTexture},
+		builtinEllipse:          {quadStage, shaderFragEllipse, coordinatesSizeRectangle},
+		builtinGlyph:            {glyphStage, shaderFragGlyph, 6 * glyphVertexFloats},
+		builtinLine:             {lineStage, shaderFragLine, coordinatesSizeLine},
+		builtinPolygon:          {quadStage, shaderFragPolygon, coordinatesSizeRectangle},
+		builtinRectangle:        {quadStage, shaderFragRectangle, coordinatesSizeRectangle},
+		builtinRoundRectangle:   {quadStage, shaderFragRoundRectangle, coordinatesSizeRectangle},
+		builtinSimple:           {quadStage, shaderFragSimple, coordinatesSizeRectangleWithTexture},
+	}
+)
 
 func (p *painter) builtin(id builtinID) programState {
 	state := &p.programs.linked[id]
@@ -501,14 +514,16 @@ type programState struct {
 	attributes map[string]Attribute
 }
 
+type vertexStage struct {
+	ref      Shader
+	compiled bool
+}
+
 type programs struct {
 	quad      Buffer
 	quadReady bool
-	vertices  [len(vertexSources)]struct {
-		ref      Shader
-		compiled bool
-	}
-	linked [len(builtinPrograms)]programState
+	vertices  [len(vertexSources)]vertexStage
+	linked    [len(builtinPrograms)]programState
 }
 
 // shaderState caches a user shader's compiled program and uploaded textures.

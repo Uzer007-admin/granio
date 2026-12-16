@@ -15,6 +15,29 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	galleryButtonCount = 6
+	sampleLevel        = 65
+	sampleProgress     = .65
+	sampleLeft         = 30
+	menuTop            = 40
+	galleryRowCount    = 10000
+	foregroundWidth    = 255
+	checkerSide        = 24
+	cardTop            = 90
+	cardWidth          = 300
+	cardHeight         = 230
+	detailsLeft        = 330
+	detailsTop         = 180
+	detailsWidth       = 280
+	detailsHeight      = 240
+	popupLeft          = 200
+	popupTop           = 130
+	foregroundLeft     = 45
+	foregroundTop      = 105
+	foregroundHeight   = 190
+)
+
 func roleLabel(text string, role granio.TextRole) *widget.Label {
 	l := widget.NewLabel(text)
 	l.TextRole, l.Wrapping = role, granio.TextWrapWord
@@ -22,7 +45,7 @@ func roleLabel(text string, role granio.TextRole) *widget.Label {
 }
 
 func galleryWidgetCatalogue(w granio.Window) granio.CanvasObject {
-	buttons := make([]granio.CanvasObject, 0, 6)
+	buttons := make([]granio.CanvasObject, 0, galleryButtonCount)
 	for _, importance := range []widget.Importance{widget.MediumImportance, widget.HighImportance, widget.LowImportance, widget.DangerImportance, widget.SuccessImportance, widget.WarningImportance} {
 		button := widget.NewButton("Действие", nil)
 		button.Importance = importance
@@ -39,7 +62,7 @@ func galleryWidgetCatalogue(w granio.Window) granio.CanvasObject {
 	invalid := widget.NewEntry()
 	invalid.SetText("Ошибка")
 	invalid.Validator = func(string) error {
-		return errors.New("Введите корректные данные: длинное пояснение не должно перекрывать следующую строку формы.")
+		return errors.New("введите корректные данные, чтобы продолжить заполнение формы")
 	}
 	invalid.AlwaysShowValidationError = true
 	password := widget.NewPasswordEntry()
@@ -53,9 +76,9 @@ func galleryWidgetCatalogue(w granio.Window) granio.CanvasObject {
 	radio := widget.NewRadioGroup([]string{"Вариант A", "Вариант Б"}, nil)
 	radio.SetSelected("Вариант A")
 	slider := widget.NewSlider(0, 100)
-	slider.SetValue(65)
+	slider.SetValue(sampleLevel)
 	progress := widget.NewProgressBar()
-	progress.SetValue(.65)
+	progress.SetValue(sampleProgress)
 	link, _ := url.Parse("https://fyne.io/")
 	numbers := widget.NewLabelWithStyle("1 234 567,89", granio.TextAlignTrailing, granio.TextStyle{Monospace: true})
 	numbers.TextRole = granio.TextRoleCode
@@ -65,7 +88,7 @@ func galleryWidgetCatalogue(w granio.Window) granio.CanvasObject {
 	tabs := container.NewAppTabs(container.NewTabItem("Первая", roleLabel("Содержимое вкладки", granio.TextRoleBody)), container.NewTabItem("Вторая", widget.NewLabel("Вторая вкладка")))
 	menus := container.NewHBox(widget.NewButton("Меню", func() {
 		menu := widget.NewPopUpMenu(granio.NewMenu("", granio.NewMenuItem("Команда", func() {}), granio.NewMenuItem("Закрыть", func() {})), w.Canvas())
-		menu.ShowAtPosition(granio.NewPos(30, 40))
+		menu.ShowAtPosition(granio.NewPos(sampleLeft, menuTop))
 	}), widget.NewButton("Диалог", func() {
 		dialog.ShowInformation("Диалог Fyne", "Escape закрывает диалог и возвращает фокус.", w)
 	}), widget.NewButton("FileDialog", func() { dialog.ShowFileOpen(func(granio.URIReadCloser, error) {}, w) }))
@@ -76,7 +99,7 @@ func galleryWidgetCatalogue(w granio.Window) granio.CanvasObject {
 }
 
 func galleryCollections() granio.CanvasObject {
-	list := widget.NewList(func() int { return 10000 }, func() granio.CanvasObject { return widget.NewLabel("") }, func(id widget.ListItemID, object granio.CanvasObject) {
+	list := widget.NewList(func() int { return galleryRowCount }, func() granio.CanvasObject { return widget.NewLabel("") }, func(id widget.ListItemID, object granio.CanvasObject) {
 		object.(*widget.Label).SetText(fmt.Sprintf("Строка %05d · Русский", id))
 	})
 	list.SelectionMode = widget.SelectionMultiple
@@ -85,7 +108,7 @@ func galleryCollections() granio.CanvasObject {
 		if id != "" {
 			return nil
 		}
-		children := make([]widget.TreeNodeID, 10000)
+		children := make([]widget.TreeNodeID, galleryRowCount)
 		for i := range children {
 			children[i] = strconv.Itoa(i)
 		}
@@ -99,12 +122,17 @@ func galleryCollections() granio.CanvasObject {
 	return split
 }
 
+var (
+	checkerBlue  = color.NRGBA{R: menuTop, G: 110, B: 210, A: foregroundWidth}
+	checkerAmber = color.NRGBA{R: 235, G: 175, B: sampleLevel, A: foregroundWidth}
+)
+
 func galleryInAppMaterials(w granio.Window) granio.CanvasObject {
-	source := canvas.NewRasterWithPixels(func(x, y, width, height int) color.Color {
-		if (x/24+y/24)%2 == 0 {
-			return color.NRGBA{R: 40, G: 110, B: 210, A: 255}
+	source := canvas.NewRasterWithPixels(func(x, y, _, _ int) color.Color {
+		if (x/checkerSide+y/checkerSide)%2 == 0 {
+			return checkerBlue
 		}
-		return color.NRGBA{R: 235, G: 175, B: 65, A: 255}
+		return checkerAmber
 	})
 	th, variant := granio.CurrentApp().Settings().Theme(), granio.CurrentApp().Settings().ThemeVariant()
 	left := canvas.NewThemedMaterial(th, granio.SurfaceCard, variant)
@@ -120,17 +148,17 @@ func galleryInAppMaterials(w granio.Window) granio.CanvasObject {
 			m.Refresh()
 		}
 	})
-	left.Move(granio.NewPos(30, 90))
-	left.Resize(granio.NewSize(300, 230))
-	right.Move(granio.NewPos(330, 180))
-	right.Resize(granio.NewSize(280, 240))
+	left.Move(granio.NewPos(sampleLeft, cardTop))
+	left.Resize(granio.NewSize(cardWidth, cardHeight))
+	right.Move(granio.NewPos(detailsLeft, detailsTop))
+	right.Resize(granio.NewSize(detailsWidth, detailsHeight))
 	foreground := container.NewVBox(roleLabel("Резкий текст поверх InAppAcrylic", granio.TextRoleSubtitle), widget.NewEntry(), widget.NewButton("Popup с материалом", func() {
 		popup := widget.NewPopUp(container.NewVBox(widget.NewLabel("Резкий текст popup"), widget.NewButton("Готово", func() {})), w.Canvas())
 		popup.Material = canvas.NewThemedMaterial(granio.CurrentApp().Settings().Theme(), granio.SurfacePopup, granio.CurrentApp().Settings().ThemeVariant())
-		popup.ShowAtPosition(granio.NewPos(200, 130))
+		popup.ShowAtPosition(granio.NewPos(popupLeft, popupTop))
 	}))
-	foreground.Move(granio.NewPos(45, 105))
-	foreground.Resize(granio.NewSize(255, 190))
+	foreground.Move(granio.NewPos(foregroundLeft, foregroundTop))
+	foreground.Resize(granio.NewSize(foregroundWidth, foregroundHeight))
 	panels := container.NewWithoutLayout(left, right, foreground)
 	return container.NewStack(source, panels)
 }

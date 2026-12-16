@@ -294,12 +294,16 @@ func decryptSecret(key, data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	header := 1 + secretSaltSize
-	if len(data) < header+gcm.NonceSize() || data[0] != secretFormatVersion {
+	const header = 1 + secretSaltSize
+	if len(data) < header || data[0] != secretFormatVersion {
 		return nil, errSecretFormat
 	}
-	nonce := data[header : header+gcm.NonceSize()]
-	return gcm.Open(nil, nonce, data[header+gcm.NonceSize():], data[:header])
+	aad, payload := data[:header], data[header:]
+	n := gcm.NonceSize()
+	if n <= 0 || n > len(payload) || len(payload)-n < gcm.Overhead() {
+		return nil, errSecretFormat
+	}
+	return gcm.Open(nil, payload[:n], payload[n:], aad) //gosec:disable G602 -- Проверены границы nonce и наличие тега аутентификации.
 }
 
 func newSecretCipher(key []byte) (cipher.AEAD, error) {

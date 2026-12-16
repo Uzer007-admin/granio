@@ -8,21 +8,22 @@ type SystemPreference[T any] struct {
 	Available bool
 }
 
+// SystemColorScheme задаёт предпочтение системы по светлой или тёмной теме.
 type SystemColorScheme uint8
 
+// Предпочтения цветовой схемы.
 const (
 	SystemColorDefault SystemColorScheme = iota
 	SystemColorDark
 	SystemColorLight
 )
 
-// SystemAppearance is an immutable value snapshot. Availability describes the
-// source; each preference has independent availability. Providers must not
-// invent text scale or transparency preferences for systems lacking these keys.
-// Accent is an opaque sRGB color. Generation is local to the settings provider.
-// SystemThemeInfo содержит метаданные темы; стиль стороннего toolkit не исполняется.
+// SystemThemeInfo содержит названия темы, стиля элементов, шрифта и набора значков.
 type SystemThemeInfo struct{ Name, WidgetStyle, Font, IconTheme string }
 
+// SystemAppearance хранит снимок системных предпочтений. Каждый параметр
+// имеет собственный признак доступности. Номер поколения действует в пределах
+// одного источника настроек. Цвет акцента задаётся в непрозрачном sRGB.
 type SystemAppearance struct {
 	DesktopTheme                SystemPreference[SystemThemeInfo]
 	Generation                  uint64

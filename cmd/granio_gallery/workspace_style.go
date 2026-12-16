@@ -10,22 +10,53 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
+const (
+	workspaceHoverAlpha   = 15
+	workspacePressedAlpha = 28
+)
+
+const (
+	redChannelOffset          = 16
+	greenChannelOffset        = 8
+	workspaceOverlayAlpha     = 72
+	workspaceTextSize         = 13
+	workspaceCaptionSize      = 12
+	workspaceLineSpacing      = 6
+	workspaceIconSize         = 16
+	roundButtonRadius         = 14
+	workspaceButtonRadius     = 9
+	workspaceScrollbar        = 7
+	workspaceHoverMillis      = 110
+	workspacePressMillis      = 75
+	workspaceNavigationMillis = 210
+	fastMotionDivisor         = 9
+)
+
 var (
-	workspaceBase     = workspaceColor(0x181818)
-	workspaceRail     = workspaceColor(0x1a2030)
-	workspaceSidebar  = workspaceColor(0x191b21)
-	workspaceTop      = workspaceColor(0x1e2023)
-	workspaceBorder   = workspaceColor(0x2b2b2b)
-	workspaceText     = workspaceColor(0xebebed)
-	workspaceMuted    = workspaceColor(0xa2a3aa)
-	workspaceSubtle   = workspaceColor(0x838389)
-	workspaceSelected = workspaceColor(0x2b2d34)
-	workspaceRaised   = workspaceColor(0x343434)
-	workspaceWhite    = workspaceColor(0xfafafa)
+	workspaceDim          = workspaceColor(0x72757e)
+	workspaceStrongBorder = workspaceColor(0x414145)
+	workspaceRailRule     = workspaceColor(0x2b3140)
+	composerTint          = workspaceColor(0x383838)
+	usageWarningColor     = workspaceColor(0xf58e89)
+	usageDiscColor        = color.NRGBA{R: 29, G: 29, B: 29, A: 243}
+	editorEdgeColor       = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x0a}
+	activeGripColor       = color.NRGBA{R: 154, G: 166, B: 198, A: 65}
+	tabHighlightColor     = workspaceColor(0xc3d8ee)
+	workspaceBase         = workspaceColor(0x181818)
+	workspaceRail         = workspaceColor(0x1a2030)
+	workspaceSidebar      = workspaceColor(0x191b21)
+	workspaceTop          = workspaceColor(0x1e2023)
+	workspaceBorder       = workspaceColor(0x2b2b2b)
+	workspaceText         = workspaceColor(0xebebed)
+	workspaceMuted        = workspaceColor(0xa2a3aa)
+	workspaceSubtle       = workspaceColor(0x838389)
+	workspaceSelected     = workspaceColor(0x2b2d34)
+	workspaceRaised       = workspaceColor(0x343434)
+	workspaceWhite        = workspaceColor(0xfafafa)
 )
 
 func workspaceColor(rgb uint32) color.NRGBA {
-	return color.NRGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 255}
+	return color.NRGBA{R: uint8(rgb >> redChannelOffset & 0xff), G: uint8(rgb >> greenChannelOffset & 0xff), B: uint8(rgb & 0xff), A: 0xff}
 }
 
 type workspaceTheme struct {
@@ -37,12 +68,10 @@ type workspaceTheme struct {
 
 func (t workspaceTheme) Color(name granio.ThemeColorName, _ granio.ThemeVariant) color.Color {
 	switch name {
-	case theme.ColorNameBackground:
+	case theme.ColorNameBackground, theme.ColorNameForegroundOnPrimary:
 		return workspaceBase
 	case theme.ColorNameForeground, theme.ColorNameForegroundOnButton:
 		return workspaceText
-	case theme.ColorNameForegroundOnPrimary:
-		return workspaceBase
 	case theme.ColorNameDisabled, theme.ColorNamePlaceHolder:
 		return workspaceSubtle
 	case theme.ColorNameInputBackground:
@@ -54,21 +83,21 @@ func (t workspaceTheme) Color(name granio.ThemeColorName, _ granio.ThemeVariant)
 		if t.composer {
 			return color.Transparent
 		}
-		return workspaceColor(0x72757e)
+		return workspaceDim
 	case theme.ColorNameButton, theme.ColorNameMenuBackground:
 		return workspaceTop
 	case theme.ColorNameSelection:
 		return workspaceSelected
 	case theme.ColorNameHover:
-		return color.NRGBA{R: 255, G: 255, B: 255, A: 15}
+		return color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: workspaceHoverAlpha}
 	case theme.ColorNamePressed:
-		return color.NRGBA{R: 255, G: 255, B: 255, A: 28}
+		return color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: workspacePressedAlpha}
 	case theme.ColorNamePrimary:
 		return workspaceWhite
 	case theme.ColorNameScrollBar:
-		return workspaceColor(0x414145)
+		return workspaceStrongBorder
 	case theme.ColorNameShadow:
-		return color.NRGBA{A: 72}
+		return color.NRGBA{A: workspaceOverlayAlpha}
 	case theme.ColorNameSeparator:
 		return workspaceBorder
 	}
@@ -78,24 +107,22 @@ func (t workspaceTheme) Color(name granio.ThemeColorName, _ granio.ThemeVariant)
 func (t workspaceTheme) Size(name granio.ThemeSizeName) float32 {
 	switch name {
 	case theme.SizeNameText:
-		return 13
+		return workspaceTextSize
 	case theme.SizeNameCaptionText:
-		return 12
-	case theme.SizeNamePadding:
-		return 4
-	case theme.SizeNameInnerPadding:
+		return workspaceCaptionSize
+	case theme.SizeNamePadding, theme.SizeNameInnerPadding:
 		return 4
 	case theme.SizeNameLineSpacing:
-		return 6
+		return workspaceLineSpacing
 	case theme.SizeNameInlineIcon:
-		return 16
+		return workspaceIconSize
 	case theme.SizeNameButtonRadius:
 		if t.round {
-			return 14
+			return roundButtonRadius
 		}
-		return 9
+		return workspaceButtonRadius
 	case theme.SizeNameScrollBar:
-		return 7
+		return workspaceScrollbar
 	case theme.SizeNameScrollBarSmall:
 		return 5
 	}
@@ -110,16 +137,16 @@ func (t workspaceTheme) Motion(role granio.MotionRole) granio.MotionSpec {
 	}
 	switch role {
 	case granio.MotionHover:
-		spec.Duration = 110 * time.Millisecond
+		spec.Duration = workspaceHoverMillis * time.Millisecond
 	case granio.MotionPressed:
-		spec.Duration = 75 * time.Millisecond
+		spec.Duration = workspacePressMillis * time.Millisecond
 	case granio.MotionNavigation:
-		spec.Duration = 210 * time.Millisecond
+		spec.Duration = workspaceNavigationMillis * time.Millisecond
 	}
 	if t.appearance != nil {
 		switch t.appearance.Motion {
 		case 1:
-			spec.Duration = spec.Duration * 5 / 9
+			spec.Duration = spec.Duration * 5 / fastMotionDivisor
 		case 2:
 			spec.Disabled = true
 		}
@@ -140,7 +167,7 @@ func (t workspaceTheme) CornerRadii(kind granio.ComponentKind, _ granio.ThemeVar
 	return granio.CornerRadii{}, false
 }
 
-func (t workspaceTheme) ControlOptics(kind granio.ComponentKind, _ granio.ThemeVariant) (float32, float32, bool) {
+func (t workspaceTheme) ControlOptics(kind granio.ComponentKind, _ granio.ThemeVariant) (transparency, radius float32, ok bool) {
 	if t.appearance == nil || t.composer || (kind != granio.ComponentButton && kind != granio.ComponentInput) {
 		return 0, 0, false
 	}
@@ -189,11 +216,18 @@ var workspaceIcons sync.Map
 func workspaceIcon(name string, tint color.NRGBA) granio.Resource {
 	key := workspaceIconKey{name, tint}
 	if resource, ok := workspaceIcons.Load(key); ok {
-		return resource.(granio.Resource)
+		if icon, valid := resource.(granio.Resource); valid {
+			return icon
+		}
 	}
 	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#%02x%02x%02x" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
 		tint.R, tint.G, tint.B, workspaceGlyphs[name])
 	filename := fmt.Sprintf("workspace-%s-%02x%02x%02x.svg", name, tint.R, tint.G, tint.B)
-	resource, _ := workspaceIcons.LoadOrStore(key, granio.NewStaticResource(filename, []byte(svg)))
-	return resource.(granio.Resource)
+	icon := granio.NewStaticResource(filename, []byte(svg))
+	if cached, loaded := workspaceIcons.LoadOrStore(key, icon); loaded {
+		if existing, ok := cached.(granio.Resource); ok {
+			return existing
+		}
+	}
+	return icon
 }

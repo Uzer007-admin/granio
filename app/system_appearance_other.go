@@ -4,6 +4,6 @@ package app
 
 import "github.com/Uzer007-admin/granio/v3"
 
-func (s *settings) startSystemAppearance() {}
+func (*settings) startSystemAppearance() {}
 
-func (s *settings) cacheSystemVariant(granio.ThemeVariant) {}
+func (*settings) cacheSystemVariant(granio.ThemeVariant) {}

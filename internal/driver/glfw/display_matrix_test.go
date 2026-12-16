@@ -45,9 +45,9 @@ func TestNativeDisplayResolutionMatrix(t *testing.T) {
 				var setupError error
 				runOnMain(func() {
 					w.window.SetPadded(false)
-					setupError = w.window.SetScalePolicy(desktop.ScaleExact)
+					setupError = w.SetScalePolicy(desktop.ScaleExact)
 					w.window.SetFixedSize(true)
-					w.window.Show()
+					w.Show()
 					w.viewport.SetPos(0, 0)
 					density := w.canvas.Scale() * w.canvas.texScale
 					w.window.Resize(granio.NewSize(float32(resolution[0])/density, float32(resolution[1])/density))
@@ -64,9 +64,9 @@ func TestNativeDisplayResolutionMatrix(t *testing.T) {
 				var captured image.Image
 				var info desktop.WindowScaleInfo
 				runOnMain(func() {
-					w.window.RunWithContext(func() { d.repaintWindow(w.window) })
-					captured = w.window.canvas.Capture()
-					info = w.window.ScaleInfo()
+					w.RunWithContext(func() { d.repaintWindow(w.window) })
+					captured = w.canvas.Capture()
+					info = w.ScaleInfo()
 				})
 				require.Equal(t, resolution[0], captured.Bounds().Dx())
 				require.Equal(t, resolution[1], captured.Bounds().Dy())

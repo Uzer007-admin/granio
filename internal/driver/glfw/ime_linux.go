@@ -63,8 +63,9 @@ func (w *window) initInputMethod() {
 
 func (w *window) resetInputMethod() {
 	if stored, ok := ibusWindows.Load(w); ok {
-		input := stored.(*ibusInput)
-		_ = input.call("Reset")
+		if input, ok := stored.(*ibusInput); ok {
+			_ = input.call("Reset")
+		}
 	}
 	if w.viewport != nil {
 		w.viewport.ResetTextInput()

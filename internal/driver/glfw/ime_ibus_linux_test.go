@@ -24,10 +24,10 @@ func TestIBusNativePasswordAndLifecycle(t *testing.T) {
 	runOnMain(func() {
 		w.window.SetContent(entry)
 		w.window.Resize(granio.NewSize(360, 180))
-		w.window.Show()
+		w.Show()
 		w.canvas.Focus(entry)
 		curWindow = w.window
-		w.window.updateInputMethod()
+		w.updateInputMethod()
 		if stored, ok := ibusWindows.Load(w.window); ok {
 			input = stored.(*ibusInput)
 			redacted = input.text == "" && input.cursor == 0 && input.anchor == 0

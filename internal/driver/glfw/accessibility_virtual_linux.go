@@ -17,6 +17,7 @@ func (m *atspiManager) pathForKey(w *window, key accessibleKey) dbus.ObjectPath 
 	}
 	return ""
 }
+
 func (o *atspiSelectionObject) selectedIDs() ([]string, *dbus.Error) {
 	e, err := o.element()
 	if err != nil {

@@ -26,6 +26,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/build"
 )
 
+const (
+	maxSoftwareSurfaceSide = 16384
+)
+
 type windowPresentation struct {
 	software *C.GranioSoftwareSurface
 }
@@ -39,7 +43,7 @@ func (w *window) releasePresentation() {
 
 func (w *window) presentSoftwareFrame(frame *image.NRGBA) (bool, error) {
 	width, height := frame.Rect.Dx(), frame.Rect.Dy()
-	if width <= 0 || height <= 0 || width > 16384 || height > 16384 || frame.Stride != width*4 {
+	if width <= 0 || height <= 0 || width > maxSoftwareSurfaceSide || height > maxSoftwareSurfaceSide || frame.Stride != width*4 {
 		return false, errLinuxSoftwareFrame
 	}
 	if w.presentation.software == nil {

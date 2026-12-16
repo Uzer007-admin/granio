@@ -368,7 +368,7 @@ func (t *Tree) Select(uid TreeNodeID) {
 		if _, ok := t.selectionSet[uid]; ok {
 			return
 		}
-		t.setSelection(append(append([]TreeNodeID(nil), t.selected...), uid))
+		t.applySelection(append(append([]TreeNodeID(nil), t.selected...), uid))
 		t.setItemFocus(uid)
 		return
 	}
@@ -487,7 +487,7 @@ func (t *Tree) Unselect(uid TreeNodeID) {
 	if t.SelectionMode == SelectionMultiple {
 		for i, id := range t.selected {
 			if id == uid {
-				t.setSelection(append(append([]TreeNodeID(nil), t.selected[:i]...), t.selected[i+1:]...))
+				t.applySelection(append(append([]TreeNodeID(nil), t.selected[:i]...), t.selected[i+1:]...))
 				return
 			}
 		}
@@ -553,7 +553,10 @@ func (t *Tree) ensureOpenMap() {
 
 func (t *Tree) offsetAndSize(uid TreeNodeID) (y float32, size granio.Size, found bool) {
 	if t.scroller != nil {
-		r := cache.Renderer(t.scroller.Content.(*treeContent)).(*treeContentRenderer)
+		r := t.contentRenderer()
+		if r == nil {
+			return 0, granio.Size{}, false
+		}
 		r.prepareGeometry()
 		if index, ok := r.rowIndex[uid]; ok {
 			row := r.rows[index]

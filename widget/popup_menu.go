@@ -157,6 +157,7 @@ func (p *PopUpMenu) animateMenu() {
 	a.Start()
 }
 
+// HandleEscape закрывает меню и отмечает событие обработанным.
 func (p *PopUpMenu) HandleEscape() bool { p.Dismiss(); return true }
 
 // ShowAtPosition shows the pop-up menu at the specified position.

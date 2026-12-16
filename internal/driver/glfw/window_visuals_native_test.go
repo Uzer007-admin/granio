@@ -113,9 +113,7 @@ func TestNativeWindowBackdropTint(t *testing.T) {
 		w.created = true
 		w.create()
 		w.RunWithContext(func() {
-			if painter, ok := w.canvas.Painter().(interface {
-				CaptureBack(granio.Canvas) image.Image
-			}); ok {
+			if painter, ok := w.canvas.Painter().(backBufferCapturer); ok {
 				hidden = painter.CaptureBack(w.canvas)
 			}
 		})
@@ -387,7 +385,7 @@ func TestNativeWindowVisualsMaterialSurfaceCache(t *testing.T) {
 		w.window.SetPadded(false)
 		w.window.SetContent(container.NewStack(base, container.NewWithoutLayout(m)))
 		w.window.Resize(granio.NewSize(360, 290))
-		w.window.Show()
+		w.Show()
 	})
 	ensureCanvasSize(t, w, granio.NewSize(360, 290))
 	var actual image.Image

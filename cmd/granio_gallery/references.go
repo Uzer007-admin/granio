@@ -22,6 +22,14 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	referenceDirMode  = 0o755
+	referenceCount    = 39
+	referenceWidth    = 780
+	referenceHeight   = 1800
+	referenceFileMode = 0o644
+)
+
 // The reference scene uses fixed strings, bundled fonts, disabled motion and an
 // opaque software painter. No native compositor or installed-font data is saved.
 func galleryReferenceScene() granio.CanvasObject {
@@ -39,7 +47,7 @@ func galleryReferenceScene() granio.CanvasObject {
 	readonly.SetReadOnly(true)
 	invalid := widget.NewEntry()
 	invalid.SetText("Ошибка")
-	invalid.Validator = func(string) error { return errors.New("Неверное значение") }
+	invalid.Validator = func(string) error { return errors.New("неверное значение") }
 	invalid.AlwaysShowValidationError = true
 	invalid.FocusGained()
 	password := widget.NewPasswordEntry()
@@ -51,9 +59,9 @@ func galleryReferenceScene() granio.CanvasObject {
 	selectBox := widget.NewSelect([]string{"Первый", "Второй"}, nil)
 	selectBox.SetSelected("Второй")
 	slider := widget.NewSlider(0, 100)
-	slider.SetValue(65)
+	slider.SetValue(sampleLevel)
 	progress := widget.NewProgressBar()
-	progress.SetValue(.65)
+	progress.SetValue(sampleProgress)
 	rich := widget.NewRichText(&widget.TextSegment{Text: "Русский + English ", Style: widget.RichTextStyle{TextRole: granio.TextRoleBody, Inline: true}}, &widget.TextSegment{Text: "Bold", Style: widget.RichTextStyle{TextRole: granio.TextRoleEmphasis}})
 	log := roleLabel("/данные/very_long_path/0123456789.log", granio.TextRoleCode)
 	log.Alignment = granio.TextAlignTrailing
@@ -68,7 +76,7 @@ func exportGalleryReferences(a granio.App, directory string) error {
 	// during constructor Refresh calls. It stays unshown and owns no OS surface.
 	anchor := a.NewWindow("Opaque references")
 	defer anchor.Close()
-	if err := os.MkdirAll(directory, 0755); err != nil {
+	if err := os.MkdirAll(directory, referenceDirMode); err != nil {
 		return err
 	}
 	type reference struct {
@@ -76,16 +84,16 @@ func exportGalleryReferences(a granio.App, directory string) error {
 		DPI, TextScale        float32
 		Width, Height         int
 	}
-	entries := make([]reference, 0, 39)
-	for _, profile := range []string{"light", "dark", "high-contrast", "legacy"} {
-		for _, dpi := range []float32{1, 1.5, 2} {
-			for _, textScale := range []float32{1, 1.5, 2, 2.25} {
-				if profile == "legacy" && textScale != 1 {
+	entries := make([]reference, 0, referenceCount)
+	for _, profile := range []string{"light", "dark", "high-contrast", legacyProfile} {
+		for _, dpi := range []float32{1, largeScale, 2} {
+			for _, textScale := range []float32{1, largeScale, 2, extraLargeScale} {
+				if profile == legacyProfile && textScale != 1 {
 					continue
 				}
 				variant := theme.VariantLight
-				th := theme.LightTheme()
-				if profile != "legacy" {
+				th := theme.DefaultTheme()
+				if profile != legacyProfile {
 					var err error
 					th, err = theme.NewModern(theme.ModernOptions{TokenVersion: theme.ModernTokenVersion, TextScale: textScale, HighContrast: profile == "high-contrast", DisableMotion: true})
 					if err != nil {
@@ -96,7 +104,7 @@ func exportGalleryReferences(a granio.App, directory string) error {
 					}
 				}
 				fixed := fixedReferenceTheme{Theme: th, variant: variant}
-				if profile == "legacy" {
+				if profile == legacyProfile {
 					setReferenceTheme(a, fixed)
 				} else {
 					setReferenceTheme(a, fixedModernReferenceTheme{fixed})
@@ -105,7 +113,7 @@ func exportGalleryReferences(a granio.App, directory string) error {
 				c.SetPadded(false)
 				c.SetScale(dpi)
 				c.SetContent(galleryReferenceScene())
-				c.Resize(granio.NewSize(780, 1800))
+				c.Resize(granio.NewSize(referenceWidth, referenceHeight))
 				capture := canvas.CaptureOpaque(c, th.Color(theme.ColorNameBackground, variant))
 				name := strings.ReplaceAll(fmt.Sprintf("v1-%s-dpi%g-text%g.png", profile, dpi, textScale), ".5", "_5")
 				path := filepath.Join(directory, name)
@@ -134,7 +142,7 @@ func exportGalleryReferences(a granio.App, directory string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(directory, "manifest.json"), data, 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "manifest.json"), data, referenceFileMode); err != nil {
 		return err
 	}
 	fmt.Printf("exported %d deterministic opaque references to %s\n", len(entries), directory)
@@ -164,18 +172,23 @@ type fixedModernReferenceTheme struct{ fixedReferenceTheme }
 func (t fixedModernReferenceTheme) Typography(role granio.TextRole) granio.TypographyStyle {
 	return t.Theme.(granio.TypographyTheme).Typography(role)
 }
+
 func (t fixedModernReferenceTheme) Motion(role granio.MotionRole) granio.MotionSpec {
 	return t.Theme.(granio.MotionTheme).Motion(role)
 }
+
 func (t fixedModernReferenceTheme) ComponentStyle(kind granio.ComponentKind, state granio.VisualState, _ granio.ThemeVariant) granio.ComponentStyle {
 	return t.Theme.(granio.ComponentTheme).ComponentStyle(kind, state, t.variant)
 }
+
 func (t fixedModernReferenceTheme) MaterialStyle(role granio.SurfaceRole, _ granio.ThemeVariant) granio.MaterialStyle {
 	return t.Theme.(granio.MaterialTheme).MaterialStyle(role, t.variant)
 }
+
 func (t fixedModernReferenceTheme) SystemColors() (granio.SystemColors, bool) {
 	return t.Theme.(granio.SystemColorTheme).SystemColors()
 }
+
 func (t fixedModernReferenceTheme) HighContrast() bool {
 	return t.Theme.(interface{ HighContrast() bool }).HighContrast()
 }

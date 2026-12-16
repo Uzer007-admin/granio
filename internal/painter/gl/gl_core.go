@@ -3,6 +3,7 @@
 package gl
 
 import (
+	"math"
 	"strings"
 	"unsafe"
 
@@ -10,6 +11,10 @@ import (
 	gl "github.com/Uzer007-admin/gl/v2.1/fyne"
 
 	"github.com/Uzer007-admin/granio/v3"
+)
+
+const (
+	glStringTerminator = "\x00"
 )
 
 const (
@@ -218,7 +223,7 @@ func (c *coreContext) EnableVertexAttribArray(attribute Attribute) {
 }
 
 func (c *coreContext) GetAttribLocation(program Program, name string) Attribute {
-	return Attribute(c.procs.GetAttribLocation(uint32(program), gl.Str(name+"\x00"))) //gosec:disable G115 -- the attribute location is a pointer, so unsigned is fine
+	return Attribute(c.procs.GetAttribLocation(uint32(program), gl.Str(name+glStringTerminator))) //gosec:disable G115 -- the attribute location is a pointer, so unsigned is fine
 }
 
 func (c *coreContext) GetError() uint32 {
@@ -243,7 +248,7 @@ func (c *coreContext) GetProgramInfoLog(program Program) string {
 	if logLength <= 1 {
 		return ""
 	}
-	info := strings.Repeat("\x00", int(logLength+1))
+	info := strings.Repeat(glStringTerminator, int(logLength+1))
 	c.procs.GetProgramInfoLog(uint32(program), logLength, nil, gl.Str(info))
 	return info
 }
@@ -260,13 +265,13 @@ func (c *coreContext) GetShaderInfoLog(shader Shader) string {
 	if logLength <= 1 {
 		return ""
 	}
-	info := strings.Repeat("\x00", int(logLength+1))
+	info := strings.Repeat(glStringTerminator, int(logLength+1))
 	c.procs.GetShaderInfoLog(uint32(shader), logLength, nil, gl.Str(info))
 	return info
 }
 
 func (c *coreContext) GetUniformLocation(program Program, name string) Uniform {
-	return Uniform(c.procs.GetUniformLocation(uint32(program), gl.Str(name+"\x00")))
+	return Uniform(c.procs.GetUniformLocation(uint32(program), gl.Str(name+glStringTerminator)))
 }
 
 func (c *coreContext) LinkProgram(program Program) {
@@ -327,9 +332,12 @@ func (c *coreContext) allocateCompactGlyphAtlas(size int) uint32 {
 	// The atlas rasterizes white premultiplied glyphs, so R equals coverage.
 	// The texture swizzle preserves the existing shader's alpha sampling.
 	// The atlas side is aligned for every supported unpack alignment.
+	if size <= 0 || size > math.MaxInt32 || size > math.MaxInt/size {
+		return 0
+	}
 	pixels := make([]byte, size*size)
 	procs.TexImage2D(gl.TEXTURE_2D, 0, r8, int32(size), int32(size), 0,
-		red, gl.UNSIGNED_BYTE, unsafe.Pointer(unsafe.SliceData(pixels)))
+		red, gl.UNSIGNED_BYTE, unsafe.Pointer(unsafe.SliceData(pixels))) //gosec:disable G103 -- GL синхронно копирует байты при загрузке текстуры.
 	procs.TexParameteri(gl.TEXTURE_2D, swizzleAlpha, red)
 	if procs.GetError() != 0 {
 		procs.TexParameteri(gl.TEXTURE_2D, swizzleAlpha, identityAlpha)
@@ -341,7 +349,7 @@ func (c *coreContext) allocateCompactGlyphAtlas(size int) uint32 {
 func (c *coreContext) TexImage2D(target uint32, level, width, height int, colorFormat, typ uint32, data []uint8) {
 	var ptr unsafe.Pointer
 	if len(data) > 0 {
-		ptr = unsafe.Pointer(unsafe.SliceData(data))
+		ptr = unsafe.Pointer(unsafe.SliceData(data)) //gosec:disable G103 -- GL синхронно копирует байты при загрузке текстуры.
 	}
 	c.procs.TexImage2D(
 		target,
@@ -366,7 +374,7 @@ func (c *coreContext) TexSubImage2D(target uint32, level, x, y, width, height in
 		int32(height), //gosec:disable G115 -- we are definitely fine with limiting the value range here
 		colorFormat,
 		typ,
-		unsafe.Pointer(unsafe.SliceData(data)),
+		unsafe.Pointer(unsafe.SliceData(data)), //gosec:disable G103 -- GL синхронно копирует байты при загрузке текстуры.
 	)
 }
 

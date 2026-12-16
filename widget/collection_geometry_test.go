@@ -13,7 +13,7 @@ import (
 
 func TestCollectionGeometryMatchesLinearLayout(t *testing.T) {
 	const count = 10000
-	rng := rand.New(rand.NewSource(42))
+	rng := rand.New(rand.NewSource(42)) //gosec:disable G404 -- Воспроизводимая геометрия тестовых строк.
 	overrides := make(map[int]float32)
 	for i := 0; i < 200; i++ {
 		overrides[rng.Intn(count)] = float32(1 + rng.Intn(100))

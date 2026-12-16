@@ -409,7 +409,7 @@ func GetShaderSource(s Shader) string {
 func GetString(pname Enum) string {
 	// Bounce through unsafe.Pointer, because on some platforms
 	// GetString returns an *unsigned char which doesn't convert.
-	return C.GoString((*C.char)((unsafe.Pointer)(C.glGetString(pname.c()))))
+	return C.GoString((*C.char)(unsafe.Pointer(C.glGetString(pname.c()))))
 }
 
 func GetTexParameterfv(dst []float32, target, pname Enum) {

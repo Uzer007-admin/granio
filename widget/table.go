@@ -980,7 +980,6 @@ func (t *Table) stickyColumnWidths(colWidth float32, cols int) (visible []float3
 }
 
 func (t *Table) visibleColumnWidths(colWidth float32, cols int) (visible map[int]float32, offX float32, minCol, maxCol int) {
-	maxCol = cols
 	visible = make(map[int]float32)
 
 	if t.content.Size().Width <= 0 {
@@ -1072,7 +1071,6 @@ func (t *Table) stickyRowHeights(rowHeight float32, rows int) (visible []float32
 }
 
 func (t *Table) visibleRowHeights(rowHeight float32, rows int) (visible map[int]float32, offY float32, minRow, maxRow int) {
-	maxRow = rows
 	visible = make(map[int]float32)
 
 	if t.content.Size().Height <= 0 {

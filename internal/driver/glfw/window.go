@@ -2,6 +2,7 @@ package glfw
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	_ "image/png" // for the icon
 	"math"
@@ -181,7 +182,7 @@ func (w *window) SetScalePolicy(policy desktop.ScalePolicy) error {
 		return fmt.Errorf("unknown scale policy %d", policy)
 	}
 	if w.closing {
-		return fmt.Errorf("window is closed")
+		return errors.New("window is closed")
 	}
 	if w.scalePolicy == policy {
 		return nil
@@ -214,8 +215,10 @@ func (w *window) ScaleInfo() desktop.WindowScaleInfo {
 	if !validScale(framebuffer) {
 		framebuffer = 1
 	}
-	return desktop.WindowScaleInfo{Policy: w.scalePolicy, SystemScale: system, UserScale: user,
-		EffectiveScale: calculateScaleWithPolicy(w.scalePolicy, user, system, system), FramebufferScale: framebuffer}
+	return desktop.WindowScaleInfo{
+		Policy: w.scalePolicy, SystemScale: system, UserScale: user,
+		EffectiveScale: calculateScaleWithPolicy(w.scalePolicy, user, system, system), FramebufferScale: framebuffer,
+	}
 }
 
 func (w *window) detectTextureScale() float32 {
@@ -844,25 +847,8 @@ func (w *window) processKeyPressed(keyName granio.KeyName, keyASCII granio.KeyNa
 	w.menuDeactivationPending = desktop.KeyNone
 	switch action {
 	case release:
-		if action == release && keyName != "" {
-			switch keyName {
-			case pendingMenuToggle:
-				w.canvas.ToggleMenu()
-			case pendingMenuDeactivation:
-				if w.canvas.DismissMenu() {
-					return
-				}
-			}
-		}
-
-		if focused := w.canvas.Focused(); focused != nil {
-			if keyable, ok := focused.(desktop.Keyable); ok {
-				keyable.KeyUp(keyEvent)
-			}
-		} else if w.canvas.onKeyUp != nil {
-			w.canvas.onKeyUp(keyEvent)
-		}
-		return // ignore key up in other core events
+		w.processKeyRelease(keyEvent, pendingMenuToggle, pendingMenuDeactivation)
+		return
 	case press:
 		switch keyName {
 		case desktop.KeyAltLeft, desktop.KeyAltRight:
@@ -873,22 +859,13 @@ func (w *window) processKeyPressed(keyName granio.KeyName, keyASCII granio.KeyNa
 		case granio.KeyEscape:
 			w.menuDeactivationPending = keyName
 		}
-		if focused := w.canvas.Focused(); focused != nil {
-			if keyable, ok := focused.(desktop.Keyable); ok {
-				keyable.KeyDown(keyEvent)
-			}
-		} else if w.canvas.onKeyDown != nil {
-			w.canvas.onKeyDown(keyEvent)
+	}
+	if focused := w.canvas.Focused(); focused != nil {
+		if keyable, ok := focused.(desktop.Keyable); ok {
+			keyable.KeyDown(keyEvent)
 		}
-	default:
-		// key repeat triggers KeyDown and falls through to TypedKey and TypedShortcut
-		if focused := w.canvas.Focused(); focused != nil {
-			if keyable, ok := focused.(desktop.Keyable); ok {
-				keyable.KeyDown(keyEvent)
-			}
-		} else if w.canvas.onKeyDown != nil {
-			w.canvas.onKeyDown(keyEvent)
-		}
+	} else if w.canvas.onKeyDown != nil {
+		w.canvas.onKeyDown(keyEvent)
 	}
 
 	modifierOtherThanShift := (keyDesktopModifier & granio.KeyModifierControl) |
@@ -901,10 +878,11 @@ func (w *window) processKeyPressed(keyName granio.KeyName, keyASCII granio.KeyNa
 
 	// No shortcut detected, pass down to TypedKey
 	if keyName == granio.KeyEscape && keyDesktopModifier == 0 {
-		if composing, ok := w.canvas.Focused().(interface {
+		composing, ok := w.canvas.Focused().(interface {
 			CompositionActive() bool
 			CancelComposition()
-		}); ok && composing.CompositionActive() {
+		})
+		if ok && composing.CompositionActive() {
 			composing.CancelComposition()
 			return
 		}
@@ -917,6 +895,28 @@ func (w *window) processKeyPressed(keyName granio.KeyName, keyASCII granio.KeyNa
 		focused.TypedKey(keyEvent)
 	} else if w.canvas.onTypedKey != nil {
 		w.canvas.onTypedKey(keyEvent)
+	}
+}
+
+func (w *window) processKeyRelease(keyEvent *granio.KeyEvent, pendingMenuToggle, pendingMenuDeactivation granio.KeyName) {
+	keyName := keyEvent.Name
+	if keyName != "" {
+		switch keyName {
+		case pendingMenuToggle:
+			w.canvas.ToggleMenu()
+		case pendingMenuDeactivation:
+			if w.canvas.DismissMenu() {
+				return
+			}
+		}
+	}
+
+	if focused := w.canvas.Focused(); focused != nil {
+		if keyable, ok := focused.(desktop.Keyable); ok {
+			keyable.KeyUp(keyEvent)
+		}
+	} else if w.canvas.onKeyUp != nil {
+		w.canvas.onKeyUp(keyEvent)
 	}
 }
 

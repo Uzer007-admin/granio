@@ -20,6 +20,10 @@ import (
 )
 
 const (
+	borderInset = 8
+)
+
+const (
 	bindIgnoreDelay = time.Millisecond * 100 // ignore incoming DataItem fire after we have called Set
 	multiLineRows   = 3
 	newLineChar     = "\n"
@@ -741,11 +745,31 @@ func (e *Entry) TypedKey(key *granio.KeyEvent) {
 		}
 	}
 
+	if !e.applyTypedKey(key, provider, multiLine) {
+		return
+	}
+
+	content := provider.String()
+	changed := e.updateText(content, false)
+	if e.CursorRow == e.sel.selectRow && e.CursorColumn == e.sel.selectColumn {
+		e.sel.selecting = false
+	}
+	cb := e.OnChanged
+	if changed {
+		e.validateWithoutRefresh()
+		if cb != nil {
+			cb(content)
+		}
+	}
+	e.Refresh()
+}
+
+func (e *Entry) applyTypedKey(key *granio.KeyEvent, provider *RichText, multiLine bool) bool {
 	switch key.Name {
 	case granio.KeyBackspace:
 		isEmpty := provider.len() == 0 || (e.CursorColumn == 0 && e.CursorRow == 0)
 		if isEmpty {
-			return
+			return false
 		}
 
 		pos := e.CursorTextOffset()
@@ -760,7 +784,7 @@ func (e *Entry) TypedKey(key *granio.KeyEvent) {
 	case granio.KeyDelete:
 		pos := e.CursorTextOffset()
 		if provider.len() == 0 || pos == provider.len() {
-			return
+			return false
 		}
 
 		deletedText := provider.deleteFromTo(pos, pos+1)
@@ -800,22 +824,9 @@ func (e *Entry) TypedKey(key *granio.KeyEvent) {
 		}
 		e.syncSelectable()
 	default:
-		return
+		return false
 	}
-
-	content := provider.String()
-	changed := e.updateText(content, false)
-	if e.CursorRow == e.sel.selectRow && e.CursorColumn == e.sel.selectColumn {
-		e.sel.selecting = false
-	}
-	cb := e.OnChanged
-	if changed {
-		e.validateWithoutRefresh()
-		if cb != nil {
-			cb(content)
-		}
-	}
-	e.Refresh()
+	return true
 }
 
 // Undo un-does the last modifying user-action.
@@ -1699,14 +1710,14 @@ func (r *entryRenderer) Layout(size granio.Size) {
 	inputBorder := th.Size(theme.SizeNameInputBorder)
 
 	// 0.5 is removed so on low DPI it rounds down on the trailing edge
-	r.border.Resize(granio.NewSize(size.Width-borderSize-.5, size.Height-borderSize-.5))
+	r.border.Resize(granio.NewSize(size.Width-borderSize-0.5, size.Height-borderSize-0.5))
 	r.border.StrokeWidth = borderSize
 	r.border.Move(granio.NewSquareOffsetPos(borderSize / 2))
 	if _, modern := r.entry.Theme().(granio.ComponentTheme); modern {
 		// Reserve both contours regardless of the current state; text geometry
 		// does not jump when error and focus are combined.
 		r.border.Move(granio.NewPos(4, 4))
-		r.border.Resize(granio.NewSize(max(0, size.Width-8), max(0, size.Height-8)))
+		r.border.Resize(granio.NewSize(max(0, size.Width-borderInset), max(0, size.Height-borderInset)))
 		if r.focusBorder != nil {
 			r.focusBorder.Move(granio.NewPos(1, 1))
 			r.focusBorder.Resize(granio.NewSize(max(0, size.Width-2), max(0, size.Height-2)))
@@ -1885,6 +1896,22 @@ func (r *entryRenderer) Refresh() {
 	}
 	r.entry.updateCursorAndSelection()
 
+	r.refreshDecoration(th, focusedAppearance)
+	if r.entry.Icon != nil {
+		r.icon.Resource = r.entry.Icon
+		r.icon.Refresh()
+		r.icon.Show()
+	} else {
+		r.icon.Hide()
+	}
+
+	r.entry.sel.Hidden = !r.entry.focused
+
+	cache.Renderer(r.entry.content).Refresh()
+	canvas.Refresh(r.entry.super())
+}
+
+func (r *entryRenderer) refreshDecoration(th granio.Theme, focusedAppearance bool) {
 	v := granio.CurrentApp().Settings().ThemeVariant()
 	r.box.FillColor = th.Color(theme.ColorNameInputBackground, v)
 	r.box.CornerRadius = th.Size(theme.SizeNameInputRadius)
@@ -1914,6 +1941,10 @@ func (r *entryRenderer) Refresh() {
 	} else if r.entry.validationStatus != nil {
 		r.entry.validationStatus.Hide()
 	}
+	r.refreshFocus(th, v, corners, focusedAppearance)
+}
+
+func (r *entryRenderer) refreshFocus(th granio.Theme, v granio.ThemeVariant, corners *granio.CornerRadii, focusedAppearance bool) {
 	state := granio.VisualState(0)
 	if r.entry.ReadOnly {
 		state |= granio.VisualReadOnly
@@ -1958,19 +1989,6 @@ func (r *entryRenderer) Refresh() {
 			r.border.Show()
 		}
 	}
-
-	if r.entry.Icon != nil {
-		r.icon.Resource = r.entry.Icon
-		r.icon.Refresh()
-		r.icon.Show()
-	} else {
-		r.icon.Hide()
-	}
-
-	r.entry.sel.Hidden = !r.entry.focused
-
-	cache.Renderer(r.entry.content).Refresh()
-	canvas.Refresh(r.entry.super())
 }
 
 func (r *entryRenderer) ensureValidationSetup() {
@@ -1994,7 +2012,10 @@ type entryContent struct {
 }
 
 func (e *entryContent) MinSizeForWidth(width float32) granio.Size {
-	r := cache.Renderer(e).(*entryContentRenderer)
+	r, ok := cache.Renderer(e).(*entryContentRenderer)
+	if !ok {
+		return granio.Size{}
+	}
 	if r.provider.Size().Width != width {
 		r.provider.Resize(granio.NewSize(width, r.provider.Size().Height))
 		r.placeholder.Resize(granio.NewSize(width, r.placeholder.Size().Height))

@@ -12,14 +12,10 @@ import (
 	"github.com/Uzer007-admin/dbus/v5"
 	"github.com/Uzer007-admin/dbus/v5/desktopportal/notification"
 	"github.com/Uzer007-admin/dbus/v5/desktopportal/openuri"
-	"github.com/Uzer007-admin/dbus/v5/desktopportal/settings/appearance"
 
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/internal/build"
-	"github.com/Uzer007-admin/granio/v3/theme"
 )
-
-const systemTheme = granio.ThemeVariant(99)
 
 func (*fyneApp) OpenURL(u *url.URL) error {
 	if build.IsFlatpak {
@@ -33,28 +29,6 @@ func (*fyneApp) OpenURL(u *url.URL) error {
 	cmd := exec.Command("xdg-open", u.String()) //gosec:disable G204 -- It’s the callers responsibility to validate the input.
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Start()
-}
-
-// fetch color variant from dbus portal desktop settings.
-func findFreedesktopColorScheme() granio.ThemeVariant {
-	colorScheme, err := appearance.GetColorScheme()
-	if err != nil {
-		return systemTheme
-	}
-
-	return colorSchemeToThemeVariant(colorScheme)
-}
-
-func colorSchemeToThemeVariant(colorScheme appearance.ColorScheme) granio.ThemeVariant {
-	switch colorScheme {
-	case appearance.Light:
-		return theme.VariantLight
-	case appearance.Dark:
-		return theme.VariantDark
-	}
-
-	// Default to light theme to support Gnome's default see https://github.com/fyne-io/fyne/pull/3561
-	return theme.VariantLight
 }
 
 func (a *fyneApp) SendNotification(n *granio.Notification) {
@@ -136,9 +110,4 @@ func watchTheme(s *settings) {
 
 func (*fyneApp) registerRepositories() {
 	// no-op
-}
-
-func (s *settings) applyVariant(variant granio.ThemeVariant) {
-	s.variant = variant
-	s.apply()
 }

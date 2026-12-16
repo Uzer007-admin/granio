@@ -72,7 +72,9 @@ func TestClipboardMIMENativeTransfer(t *testing.T) {
 	_, err = clipboard.ReadData("application/x-fyne-missing")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 100*time.Millisecond)
-	command := exec.Command(os.Args[0], "-test.run=^TestClipboardExternalTransferChild$", "-test.timeout=20s", "-test.v")
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	command := exec.Command(executable, "-test.run=^TestClipboardExternalTransferChild$", "-test.timeout=20s", "-test.v") //gosec:disable G204 -- Дочерний процесс запускает тот же тестовый бинарный файл.
 	command.Env = append(os.Environ(), "FYNE_TEST_CLIPBOARD_CHILD=1", "FYNE_TEST_CLIPBOARD=0")
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

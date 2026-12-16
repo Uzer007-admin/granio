@@ -67,6 +67,7 @@ func must(err error) {
 		panic(err)
 	}
 }
+
 func integer(api procedures, enum uint32) int32 {
 	var value int32
 	api.GetIntegerv(enum, &value)
@@ -149,18 +150,21 @@ func source(width, height int) [][4]float64 {
 	}
 	return data
 }
+
 func quantize(c [4]float64) [4]float64 {
 	for i := range c {
 		c[i] = math.Round(min(1, max(0, c[i]))*255) / 255
 	}
 	return c
 }
+
 func decode(c float64) float64 {
 	if c <= 0.04045 {
 		return c / 12.92
 	}
 	return math.Pow((c+0.055)/1.055, 2.4)
 }
+
 func encode(c float64) float64 {
 	if c <= 0.0031308 {
 		return c * 12.92

@@ -39,7 +39,7 @@ func NewGLDriver() granio.Driver {
 }
 
 type gLDriver struct {
-	displayPlatform       atomic.Int32
+	displayPlatform       atomic.Int64
 	windows               []granio.Window
 	frameContext          *window // owned by the display thread during a series of GLES frames
 	frameContextUsed      bool
@@ -64,8 +64,10 @@ type gLDriver struct {
 }
 
 // Declare conformity with Driver
-var _ granio.Driver = (*gLDriver)(nil)
-var _ publicdriver.RenderingDriver = (*gLDriver)(nil)
+var (
+	_ granio.Driver                = (*gLDriver)(nil)
+	_ publicdriver.RenderingDriver = (*gLDriver)(nil)
+)
 
 func (d *gLDriver) SetRenderMode(mode publicdriver.RenderMode) error {
 	if d.renderingStarted {
@@ -82,7 +84,7 @@ func (d *gLDriver) SetRenderMode(mode publicdriver.RenderMode) error {
 }
 
 func (d *gLDriver) RenderMode() publicdriver.RenderMode {
-	if active := publicdriver.RenderMode(d.activeRenderMode.Load()); active != publicdriver.RenderAuto {
+	if active := publicdriver.RenderMode(d.activeRenderMode.Load() & 0xff); active != publicdriver.RenderAuto {
 		return active
 	}
 	return driver.ResolveRenderMode(d.renderMode, softwareRendererAvailable)

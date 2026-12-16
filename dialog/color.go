@@ -291,8 +291,8 @@ func rgbToHsl(r, g, b uint8) (h, s, l int) {
 	}
 
 	h = wrapHue(int(hue * 60.0)) //revive:disable-line:add-constant
-	s = int(saturation * 100.0)
-	l = int(lightness * 100.0)
+	s = int(saturation * 100)
+	l = int(lightness * 100)
 	return h, s, l
 }
 

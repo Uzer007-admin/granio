@@ -16,6 +16,11 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/scale"
 )
 
+const (
+	cacheRefreshMarginSeconds = 10
+	mainQueueBatch            = 64
+)
+
 type funcData struct {
 	f    func()
 	done chan struct{} // Zero allocation signalling channel
@@ -103,7 +108,7 @@ func (d *gLDriver) drawSingleFrame() {
 }
 
 func (w *window) markCacheAlive() {
-	threshold := time.Now().Add(10*time.Second - cache.ValidDuration)
+	threshold := time.Now().Add(cacheRefreshMarginSeconds*time.Second - cache.ValidDuration)
 	if w.lastWalkedTime.Before(threshold) {
 		w.canvas.WalkTrees(nil, func(node *common.RenderCacheNode, _ granio.Position) {
 			_ = cache.GetCanvasForObject(node.Obj())
@@ -175,7 +180,7 @@ func drainMainQueue(nextFrame time.Time) {
 	if !nextFrame.IsZero() && nextFrame.Before(deadline) {
 		deadline = nextFrame
 	}
-	for processed := 0; processed < 64; processed++ {
+	for processed := 0; processed < mainQueueBatch; processed++ {
 		select {
 		case f := <-funcQueue.Out():
 			executeMainFunc(f)
@@ -191,7 +196,13 @@ func drainMainQueue(nextFrame time.Time) {
 func (d *gLDriver) finishLoop() {
 	d.animation.Clear()
 	clear(d.animationOwners)
-	l := granio.CurrentApp().Lifecycle().(*app.Lifecycle)
+	if l, ok := granio.CurrentApp().Lifecycle().(*app.Lifecycle); ok {
+		finishLifecycle(l)
+	}
+	finishQueue(d)
+}
+
+func finishLifecycle(l *app.Lifecycle) {
 	if f := l.OnStopped(); f != nil {
 		l.QueueEvent(f)
 	}
@@ -211,6 +222,9 @@ func (d *gLDriver) finishLoop() {
 			executeMainFunc(f)
 		}
 	}
+}
+
+func finishQueue(d *gLDriver) {
 	// Serialize closing against submissions, then acknowledge every accepted
 	// waiter. Sampling len(Out) misses work still in the unbounded input buffer.
 	funcQueueMu.Lock()
@@ -228,7 +242,10 @@ func (d *gLDriver) finishLoop() {
 func (d *gLDriver) processWindowEvents() time.Time {
 	var nextVisualUpdate time.Time
 	for i := 0; i < len(d.windows); i++ {
-		w := d.windows[i].(*window)
+		w, ok := d.windows[i].(*window)
+		if !ok {
+			continue
+		}
 		w.ensurePositionProcessed()
 		if next := w.refreshVisualPolicy(); !next.IsZero() && (nextVisualUpdate.IsZero() || next.Before(nextVisualUpdate)) {
 			nextVisualUpdate = next

@@ -2,4 +2,6 @@
 
 package glfw
 
-type windowVisualPolicy struct{}
+import "time"
+
+type visualPolicyState struct{ policyNext time.Time }

@@ -33,6 +33,7 @@ func (v *virtualAccessibleObject) AccessibilityActions() []string {
 	}
 	return []string{"select", "add-selection", "remove-selection", "focus", "realize"}
 }
+
 func (v *virtualAccessibleObject) AccessibilityPerformAction(action string) bool {
 	return v.owner.(granio.AccessibleVirtualCollection).AccessibilityVirtualAction(v.item.ID, action)
 }
@@ -41,9 +42,11 @@ func (v *virtualAccessibleObject) AccessibilityPerformAction(action string) bool
 // child count neither invokes its data callback nor allocates a million objects.
 // The map belongs to the UI thread; native readers always dispatch before use.
 var virtualAccessibilityWindows sync.Map // *window -> map[accessibleKey]*virtualAccessibleObject
+
 func virtualKey(owner granio.CanvasObject, id string) accessibleKey {
 	return accessibleKey{identity: fmt.Sprintf("virtual:%p:%s", owner, id)}
 }
+
 func (w *window) requestVirtual(owner granio.CanvasObject, id string) (valid bool) {
 	defer func() {
 		if recover() != nil {
@@ -82,6 +85,7 @@ func (w *window) requestVirtual(owner granio.CanvasObject, id string) (valid boo
 	}
 	return request(id)
 }
+
 func (w *window) mergeVirtualAccessibility(nodes []accessibleNode) []accessibleNode {
 	owners := make(map[granio.CanvasObject]int)
 	byKey := make(map[accessibleKey]int, len(nodes))
@@ -173,6 +177,7 @@ func (w *window) mergeVirtualAccessibility(nodes []accessibleNode) []accessibleN
 	}
 	return nodes
 }
+
 func (w *window) virtualChild(node accessibleNode, index int) (accessibleKey, bool) {
 	source, ok := node.virtualOwner.(granio.AccessibleVirtualCollection)
 	if !ok {

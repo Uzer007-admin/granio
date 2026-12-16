@@ -2,6 +2,10 @@ package async
 
 import "sync"
 
+const (
+	initialQueueCapacity = 1 << 10
+)
+
 // The size of Func, Interface, and CanvasObject are all less than 16 bytes.
 // A CPU cache line (L2) is 256 bytes, thus it can hold 16 entity references.
 const maxEntitiesPerCPUCacheLine = 16
@@ -52,7 +56,7 @@ func (ch *UnboundedChan[T]) processing() {
 	// reallocation size at the subsequent for loop should also be
 	// changed too. Furthermore, there is no memory leak since the
 	// queue is garbage collected.
-	ch.q = make([]T, 0, 1<<10)
+	ch.q = make([]T, 0, initialQueueCapacity)
 	for {
 		select {
 		case e, ok := <-ch.in:
@@ -91,7 +95,7 @@ func (ch *UnboundedChan[T]) processing() {
 		// If the remaining capacity is too small, we prefer to
 		// reallocate the entire buffer.
 		if cap(ch.q) < 1<<5 {
-			ch.q = make([]T, 0, 1<<10)
+			ch.q = make([]T, 0, initialQueueCapacity)
 		}
 	}
 }

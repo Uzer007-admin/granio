@@ -12,6 +12,65 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	brandSize            = 17
+	minSidebarWidth      = 172
+	maxSidebarWidth      = 370
+	panelMinHeight       = 240
+	brandLeft            = 17
+	brandTop             = 13
+	brandWidth           = 67
+	brandHeight          = 27
+	filterLeft           = 66
+	filterWidth          = 31
+	panelToolSide        = 28
+	bellRight            = 74
+	sidebarToolsTop      = 11
+	panelToolWidth       = 29
+	sidebarToolHeight    = 30
+	settingsRight        = 42
+	newDialogLeft        = 12
+	newDialogTop         = 52
+	panelActionSize      = 34
+	sidebarRuleTop       = 90
+	historyTop           = 93
+	scrollInset          = 10
+	feedSpacing          = 21
+	compactFlowGap       = 10
+	minChatWidth         = 320
+	minChatHeight        = 365
+	maxReadingWidth      = 770
+	maxEditorShare       = 0.6
+	editorMargin         = 17
+	fileChipRadius       = 16
+	previewMaxWidth      = 540
+	previewMargin        = 48
+	previewMaxHeight     = 575
+	minDocumentWidth     = 210
+	maxDocumentWidth     = 610
+	documentInset        = 9
+	documentToolsTop     = 10
+	tabToolsSpace        = 83
+	panelToolHeight      = 32
+	addTabRight          = 70
+	documentToggleRight  = 38
+	documentDividerTop   = 51
+	fileChipTop          = 60
+	fileChipWidth        = 70
+	fileTitleTop         = 66
+	fileTitleHeight      = 23
+	fullCaptionThreshold = 270
+	openCaptionWidth     = 104
+	fileToolTop          = 59
+	fileToolPitch        = 39
+	minFileToolX         = 84
+	documentScrollLeft   = 7
+	documentScrollTop    = 101
+	documentScrollInset  = 103
+	flowGap              = 12
+	looseFlowGap         = 14
+)
+
 func (v *workspaceView) selectProject(index int) {
 	if index < 0 || index >= len(v.threads) || index == v.project {
 		return
@@ -54,7 +113,7 @@ func (v *workspaceView) newConversation() {
 }
 
 func (v *workspaceView) sidebar() granio.CanvasObject {
-	title := workspaceCanvasText("Granio", workspaceText, 17, true)
+	title := workspaceCanvasText("Granio", workspaceText, brandSize, true)
 	var filter *widget.Button
 	filter = workspaceButton("", "Навигация по панелям", "chevron", workspaceMuted, func() {
 		v.menu(filter, granio.NewMenuItem("Скрыть навигацию", func() { v.setSidebar(false) }),
@@ -76,17 +135,17 @@ func (v *workspaceView) sidebar() granio.CanvasObject {
 	bg := v.newMaterial(workspacePanels, workspaceSidebar, nil, false)
 	divider, rule := canvas.NewRectangle(workspaceBorder), canvas.NewRectangle(workspaceBorder)
 	grip := newWorkspaceGrip(func(delta float32) {
-		v.sidebarPane.SetPanelWidth(max(172, min(370, v.sidebarPane.PanelWidth()+delta)))
+		v.sidebarPane.SetPanelWidth(max(minSidebarWidth, min(maxSidebarWidth, v.sidebarPane.PanelWidth()+delta)))
 	})
-	return workspaceArrange(granio.NewSize(0, 240), func(s granio.Size) {
+	return workspaceArrange(granio.NewSize(0, panelMinHeight), func(s granio.Size) {
 		workspacePlace(bg, 0, 0, s.Width, s.Height)
-		workspacePlace(title, 17, 13, 67, 27)
-		workspacePlace(filter, 66, 13, 31, 28)
-		workspacePlace(bell, s.Width-74, 11, 29, 30)
-		workspacePlace(settings, s.Width-42, 11, 29, 30)
-		workspacePlace(v.newDialog, 12, 52, s.Width-24, 34)
-		workspacePlace(rule, 0, 90, s.Width, 1)
-		workspacePlace(v.history, 5, 93, s.Width-10, s.Height-100)
+		workspacePlace(title, brandLeft, brandTop, brandWidth, brandHeight)
+		workspacePlace(filter, filterLeft, brandTop, filterWidth, panelToolSide)
+		workspacePlace(bell, s.Width-bellRight, sidebarToolsTop, panelToolWidth, sidebarToolHeight)
+		workspacePlace(settings, s.Width-settingsRight, sidebarToolsTop, panelToolWidth, sidebarToolHeight)
+		workspacePlace(v.newDialog, newDialogLeft, newDialogTop, s.Width-(newDialogLeft*2), panelActionSize)
+		workspacePlace(rule, 0, sidebarRuleTop, s.Width, 1)
+		workspacePlace(v.history, 5, historyTop, s.Width-scrollInset, s.Height-100)
 		workspacePlace(divider, s.Width-1, 0, 1, s.Height)
 		workspacePlace(grip, s.Width-5, workspaceHeaderHeight, 5, s.Height-workspaceHeaderHeight)
 	}, bg, title, filter, bell, settings, v.newDialog, rule, v.history, divider, grip)
@@ -95,15 +154,15 @@ func (v *workspaceView) sidebar() granio.CanvasObject {
 func (v *workspaceView) conversation() granio.CanvasObject {
 	header := v.centerHeader()
 	editor := v.composer()
-	v.feed = newWorkspaceFlow(21, 10)
+	v.feed = newWorkspaceFlow(feedSpacing, compactFlowGap)
 	v.feedScroll = container.NewVScroll(v.feed)
 	v.feedScroll.OnScrolled = func(granio.Position) { v.composerGlass.InvalidateBackdrop() }
-	v.conversationView = workspaceArrange(granio.NewSize(320, 365), func(s granio.Size) {
-		readingWidth := min(770, s.Width)
+	v.conversationView = workspaceArrange(granio.NewSize(minChatWidth, minChatHeight), func(s granio.Size) {
+		readingWidth := min(maxReadingWidth, s.Width)
 		readingLeft := (s.Width - readingWidth) / 2
-		editorWidth := readingWidth - 34
-		limit := min(workspaceComposeMax, max(workspaceComposeMin, (s.Height-workspaceHeaderHeight-100)*0.6))
-		if width := editorWidth - 16; v.entry.Size().Width != width || v.composeMaxHeight != limit {
+		editorWidth := readingWidth - (editorMargin * 2)
+		limit := min(workspaceComposeMax, max(workspaceComposeMin, (s.Height-workspaceHeaderHeight-100)*maxEditorShare))
+		if width := editorWidth - (2 * contentInset); v.entry.Size().Width != width || v.composeMaxHeight != limit {
 			v.entry.Resize(granio.NewSize(width, v.entry.Size().Height))
 			v.composeMaxHeight = limit
 			v.setComposerHeight(v.desiredComposerHeight(), false)
@@ -128,7 +187,7 @@ func (v *workspaceView) conversation() granio.CanvasObject {
 			v.feedScroll.ScrollToBottom()
 		}
 		workspacePlace(v.usage.control, (s.Width-workspaceUsageSize)/2, usageY, workspaceUsageSize, workspaceUsageSize)
-		workspacePlace(editor, readingLeft+17, editorY, editorWidth, v.composeHeight)
+		workspacePlace(editor, readingLeft+editorMargin, editorY, editorWidth, v.composeHeight)
 	}, header, v.feedScroll, v.usage.control, editor)
 	return v.conversationView
 }
@@ -150,13 +209,13 @@ func (v *workspaceView) documents() granio.CanvasObject {
 	tabs := v.documentTabs()
 	add := workspaceButton("", "Открыть README", "plus", workspaceMuted, func() { v.selectDocument(2) })
 	toggle := workspaceButton("", "Свернуть документы", "right", workspaceText, func() { v.setDocuments(false) })
-	v.docName = workspaceCanvasText("", workspaceText, 13, true)
+	v.docName = workspaceCanvasText("", workspaceText, workspaceTextSize, true)
 	v.docName.Alignment = granio.TextAlignCenter
-	fileChip := workspaceSurface(workspaceColor(0x2b2b2b), 16)
+	fileChip := workspaceSurface(workspaceBorder, fileChipRadius)
 	copyIcon := workspaceButton("", "Показать отчёт", "copy", workspaceText, func() { v.selectDocument(1) })
 	open := workspaceButton("Открыть", "", "open", workspaceText, func() {
 		preview := dialog.NewCustom(workspaceDocNames[v.doc], "Закрыть", container.NewVScroll(workspaceDocument(v.doc)), v.w)
-		preview.Resize(granio.NewSize(min(540, v.w.Canvas().Size().Width-48), min(575, v.w.Canvas().Size().Height-48)))
+		preview.Resize(granio.NewSize(min(previewMaxWidth, v.w.Canvas().Size().Width-previewMargin), min(previewMaxHeight, v.w.Canvas().Size().Height-previewMargin)))
 		preview.Show()
 	})
 	var more *widget.Button
@@ -177,32 +236,32 @@ func (v *workspaceView) documents() granio.CanvasObject {
 		if v.documentPane.Side() == container.PanelLeading {
 			delta = -delta
 		}
-		v.documentPane.SetPanelWidth(max(210, min(610, v.documentPane.PanelWidth()-delta)))
+		v.documentPane.SetPanelWidth(max(minDocumentWidth, min(maxDocumentWidth, v.documentPane.PanelWidth()-delta)))
 	})
-	v.documentContent = workspaceArrange(granio.NewSize(0, 240), func(s granio.Size) {
+	v.documentContent = workspaceArrange(granio.NewSize(0, panelMinHeight), func(s granio.Size) {
 		workspacePlace(bg, 0, 0, s.Width, s.Height)
-		workspacePlace(tabs, 9, 10, max(0, s.Width-83), 32)
-		workspacePlace(add, s.Width-70, 10, 28, 32)
-		workspacePlace(toggle, s.Width-38, 10, 29, 32)
-		workspacePlace(firstRule, 0, 51, s.Width, 1)
-		workspacePlace(fileChip, 9, 60, 70, 34)
-		workspacePlace(v.docName, 9, 66, 70, 23)
-		openWidth := float32(34)
+		workspacePlace(tabs, documentInset, documentToolsTop, max(0, s.Width-tabToolsSpace), panelToolHeight)
+		workspacePlace(add, s.Width-addTabRight, documentToolsTop, panelToolSide, panelToolHeight)
+		workspacePlace(toggle, s.Width-documentToggleRight, documentToolsTop, panelToolWidth, panelToolHeight)
+		workspacePlace(firstRule, 0, documentDividerTop, s.Width, 1)
+		workspacePlace(fileChip, documentInset, fileChipTop, fileChipWidth, panelActionSize)
+		workspacePlace(v.docName, documentInset, fileTitleTop, fileChipWidth, fileTitleHeight)
+		openWidth := float32(panelActionSize)
 		caption := ""
-		if s.Width >= 270 {
-			openWidth, caption = 104, "Открыть"
+		if s.Width >= fullCaptionThreshold {
+			openWidth, caption = openCaptionWidth, "Открыть"
 		}
 		if open.Text != caption {
 			open.SetText(caption)
 		}
-		openX := s.Width - 9 - openWidth
-		workspacePlace(openControl, openX, 59, openWidth, 34)
-		workspacePlace(moreControl, openX-39, 59, 34, 34)
-		workspacePlace(copyControl, openX-78, 59, 34, 34)
-		workspaceShow(moreControl, openX-39 >= 84)
-		workspaceShow(copyControl, openX-78 >= 84)
+		openX := s.Width - documentInset - openWidth
+		workspacePlace(openControl, openX, fileToolTop, openWidth, panelActionSize)
+		workspacePlace(moreControl, openX-fileToolPitch, fileToolTop, panelActionSize, panelActionSize)
+		workspacePlace(copyControl, openX-(2*fileToolPitch), fileToolTop, panelActionSize, panelActionSize)
+		workspaceShow(moreControl, openX-fileToolPitch >= minFileToolX)
+		workspaceShow(copyControl, openX-(2*fileToolPitch) >= minFileToolX)
 		workspacePlace(secondRule, 0, 100, s.Width, 1)
-		workspacePlace(v.docScroll, 7, 101, s.Width-10, s.Height-103)
+		workspacePlace(v.docScroll, documentScrollLeft, documentScrollTop, s.Width-scrollInset, s.Height-documentScrollInset)
 		edge, handle := float32(0), float32(0)
 		if v.documentPane != nil && v.documentPane.Side() == container.PanelLeading {
 			edge, handle = s.Width-1, s.Width-5
@@ -243,18 +302,18 @@ func (v *workspaceView) selectDocument(index int) {
 func workspaceDocument(index int) *workspaceFlow {
 	switch index {
 	case 1:
-		return newWorkspaceFlow(12, 12,
+		return newWorkspaceFlow(flowGap, flowGap,
 			workspaceParagraph("Отчёт о компонентах"),
 			workspaceDocumentRow("Навигация", "Панель с историей можно свернуть и снова открыть. Текущая заметка сохраняет выделение."),
 			workspaceDocumentRow("Документы", "Перетащите вкладку, чтобы изменить порядок. Ширина панели задаётся разделителем."),
 			workspaceDocumentRow("Клавиатура", "Enter отправляет сообщение. Shift+Enter добавляет новую строку."))
 	case 2:
-		return newWorkspaceFlow(14, 12,
+		return newWorkspaceFlow(looseFlowGap, flowGap,
 			workspaceParagraph("Рабочая область Granio"),
 			workspaceParagraph("В панели навигации можно открыть отдельную переписку. При переключении сохраняются сообщения и черновики."),
 			workspaceParagraph("Потяните разделители, чтобы изменить ширину панелей. Поле ввода растёт до предельной высоты, затем прокручивается внутри."))
 	default:
-		return newWorkspaceFlow(10, 10,
+		return newWorkspaceFlow(compactFlowGap, compactFlowGap,
 			workspaceDocumentRow("Сборка", "Первый кадр отображает панели, шрифты и контурные иконки в тёмной теме."),
 			workspaceDocumentRow("Масштабирование", "При изменении размеров окна заголовок и поле ввода остаются на месте. Боковые панели сдвигаются, а внутри сохраняются отступы и высота строк. Вкладки остаются доступны после восстановления размера."),
 			workspaceParagraph("Обновления размера применяются по кадрам. Контрольный снимок включает полную рабочую область, навигацию и открытые вкладки. Для повторной проверки доступны журнал и короткий отчёт."),
@@ -278,14 +337,15 @@ func newWorkspaceGrip(resize func(float32)) *workspaceGrip {
 func (g *workspaceGrip) CreateRenderer() granio.WidgetRenderer {
 	return widget.NewSimpleRenderer(g.line)
 }
-func (g *workspaceGrip) Cursor() desktop.Cursor       { return desktop.HResizeCursor }
+func (*workspaceGrip) Cursor() desktop.Cursor         { return desktop.HResizeCursor }
 func (g *workspaceGrip) Dragged(e *granio.DragEvent)  { g.resize(e.Dragged.DX) }
 func (*workspaceGrip) DragEnd()                       {}
 func (*workspaceGrip) MouseMoved(*desktop.MouseEvent) {}
 func (g *workspaceGrip) MouseIn(*desktop.MouseEvent) {
-	g.line.FillColor = color.NRGBA{R: 154, G: 166, B: 198, A: 65}
+	g.line.FillColor = activeGripColor
 	g.line.Refresh()
 }
+
 func (g *workspaceGrip) MouseOut() {
 	g.line.FillColor = color.Transparent
 	g.line.Refresh()

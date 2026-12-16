@@ -16,6 +16,5 @@ func setDisableScreenBlank(disable bool) {
 }
 
 func (*gLDriver) DoubleTapDelay() time.Duration {
-	millis := int64(float64(C.doubleClickInterval()) * 1000)
-	return time.Duration(millis) * time.Millisecond
+	return time.Duration(float64(C.doubleClickInterval()) * float64(time.Second)).Truncate(time.Millisecond)
 }

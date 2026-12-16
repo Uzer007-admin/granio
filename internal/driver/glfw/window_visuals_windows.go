@@ -16,9 +16,11 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-var setWindowCompositionAttribute = windows.NewLazySystemDLL("user32.dll").NewProc("SetWindowCompositionAttribute")
-var getSystemPowerStatus = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemPowerStatus")
-var errClearAcrylicAccent = errors.New("failed to remove the Windows Acrylic accent")
+var (
+	setWindowCompositionAttribute = windows.NewLazySystemDLL("user32.dll").NewProc("SetWindowCompositionAttribute")
+	getSystemPowerStatus          = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemPowerStatus")
+	errClearAcrylicAccent         = errors.New("failed to remove the Windows Acrylic accent")
+)
 
 const (
 	acrylicBackdropWorkaroundBuild = 26300

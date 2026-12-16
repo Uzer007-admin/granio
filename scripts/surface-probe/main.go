@@ -95,8 +95,10 @@ func main() {
 		Platform                  glfw.Platform
 		Alpha, Opaque             glfw.SurfaceMetrics
 		AlphaPixel                [4]byte
-	}{runtime.Version(), runtime.GOOS, *backend, gl.GoStr(gl.GetString(gl.RENDERER)), glfw.GetPlatform(),
-		alpha.GetSurfaceMetrics(), opaque.GetSurfaceMetrics(), pixel}
+	}{
+		runtime.Version(), runtime.GOOS, *backend, gl.GoStr(gl.GetString(gl.RENDERER)), glfw.GetPlatform(),
+		alpha.GetSurfaceMetrics(), opaque.GetSurfaceMetrics(), pixel,
+	}
 	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 		panic(err)
 	}

@@ -98,7 +98,8 @@ func (t *tray) GetLayout(parentID int32, recursionDepth int32, propertyNames []s
 func (t *tray) GetGroupProperties(ids []int32, propertyNames []string) (properties []struct {
 	V0 int32
 	V1 map[string]dbus.Variant
-}, err *dbus.Error) {
+}, err *dbus.Error,
+) {
 	instance.menuLock.Lock()
 	defer instance.menuLock.Unlock()
 	for _, id := range ids {
@@ -157,7 +158,8 @@ func (t *tray) EventGroup(events []struct {
 	V1 string
 	V2 dbus.Variant
 	V3 uint32
-}) (idErrors []int32, err *dbus.Error) {
+},
+) (idErrors []int32, err *dbus.Error) {
 	for _, event := range events {
 		if event.V1 == "clicked" {
 			systrayMenuItemSelected(uint32(event.V0))

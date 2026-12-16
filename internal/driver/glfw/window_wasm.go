@@ -47,6 +47,8 @@ const (
 var _ granio.Window = (*window)(nil)
 
 type window struct {
+	windowOutput
+	clientTitleBarState
 	visuals     windowVisualState
 	viewport    *glfw.Window
 	frame       presentGate

@@ -1,5 +1,6 @@
 package widget
 
+// AccessibilitySetSelection применяет выделение по запросу службы специальных возможностей.
 func (l *List) AccessibilitySetSelection(indices []int) bool {
 	if l.Length == nil {
 		return false
@@ -13,6 +14,8 @@ func (l *List) AccessibilitySetSelection(indices []int) bool {
 	l.SetSelection(indices)
 	return true
 }
+
+// AccessibilitySetSelection применяет выделение по запросу службы специальных возможностей.
 func (t *Tree) AccessibilitySetSelection(indices []int) bool {
 	rows := t.selectionRows()
 	ids := make([]TreeNodeID, len(indices))
@@ -25,6 +28,8 @@ func (t *Tree) AccessibilitySetSelection(indices []int) bool {
 	t.SetSelection(ids)
 	return true
 }
+
+// AccessibilitySetSelection применяет выделение по запросу службы специальных возможностей.
 func (t *Table) AccessibilitySetSelection(indices []int) bool {
 	rows, cols := t.AccessibilityTableSize()
 	if cols <= 0 {

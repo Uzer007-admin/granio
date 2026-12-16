@@ -9,8 +9,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
-var _ desktop.TextInput = (*Entry)(nil)
-var _ desktop.TextInputRangeEditor = (*Entry)(nil)
+var (
+	_ desktop.TextInput            = (*Entry)(nil)
+	_ desktop.TextInputRangeEditor = (*Entry)(nil)
+)
 
 // StartCompositionRange selects the committed range requested for reconversion.
 // A cancelled composition restores the selection that preceded this request.
@@ -72,9 +74,11 @@ func (e *Entry) UpdateComposition(event desktop.CompositionEvent) {
 		if e.sel.selecting {
 			start, end = e.sel.selection()
 		}
-		e.composition = &entryComposition{text: e.Text, start: start, end: end,
+		e.composition = &entryComposition{
+			text: e.Text, start: start, end: end,
 			cursorRow: e.CursorRow, cursorColumn: e.CursorColumn, selectRow: e.sel.selectRow, selectColumn: e.sel.selectColumn,
-			selecting: e.sel.selecting, segments: e.textWidget.Segments}
+			selecting: e.sel.selecting, segments: e.textWidget.Segments,
+		}
 	}
 	state := e.composition
 	state.preedit, state.cursor = event.Text, min(max(0, event.Cursor), utf8.RuneCountInString(event.Text))
@@ -201,8 +205,10 @@ func (e *Entry) TypedText(text string) {
 // TextInputState returns the surrounding text and caret location for native IME.
 func (e *Entry) TextInputState() desktop.TextInputState {
 	e.syncSelectable()
-	state := desktop.TextInputState{Text: e.Text, Cursor: e.CursorTextOffset(),
-		CaretPosition: e.CursorPosition(), CaretSize: granio.NewSize(1, theme.SizeForWidget(theme.SizeNameText, e)), Sensitive: e.Password}
+	state := desktop.TextInputState{
+		Text: e.Text, Cursor: e.CursorTextOffset(),
+		CaretPosition: e.CursorPosition(), CaretSize: granio.NewSize(1, theme.SizeForWidget(theme.SizeNameText, e)), Sensitive: e.Password,
+	}
 	if e.scroller != nil {
 		state.CaretPosition = state.CaretPosition.Add(e.scroller.Position()).Subtract(e.scroller.Offset)
 	}
@@ -225,7 +231,9 @@ type entryReplaceAction struct {
 }
 
 func (a *entryReplaceAction) Undo(text string) string { return a.replace(text, a.inserted, a.removed) }
+
 func (a *entryReplaceAction) Redo(text string) string { return a.replace(text, a.removed, a.inserted) }
+
 func (a *entryReplaceAction) replace(text string, remove, insert []rune) string {
 	runes := []rune(text)
 	return string(runes[:a.position]) + string(insert) + string(runes[a.position+len(remove):])

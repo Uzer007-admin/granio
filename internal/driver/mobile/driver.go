@@ -37,6 +37,11 @@ import (
 )
 
 const (
+	pointsPerInch   = 72
+	idleFrameMillis = 16
+)
+
+const (
 	tapMoveDecay        = 0.92                   // how much should the scroll continue decay on each frame?
 	tapMoveEndThreshold = 2.0                    // at what offset will we stop decaying?
 	tapMoveThreshold    = 4.0                    // how far can we move before it is a drag
@@ -235,17 +240,7 @@ func (d *driver) Run() {
 		frameClock, _ := a.(interface{ RequestAnimationFrame() bool })
 		var frameRequestedAt time.Time
 		requestAnimationFrame := func() bool {
-			if frameClock == nil || !d.drawable || !d.animation.HasAnimations() ||
-				d.currentSize.WidthPx <= 0 || d.currentSize.HeightPx <= 0 {
-				return false
-			}
-			if frameRequestedAt.IsZero() {
-				if !frameClock.RequestAnimationFrame() {
-					return false
-				}
-				frameRequestedAt = time.Now()
-			}
-			return true
+			return d.requestFrame(frameClock, &frameRequestedAt)
 		}
 		defer draw.Stop()
 		defer func() {
@@ -301,63 +296,89 @@ func (d *driver) Run() {
 						frames = nil
 					}
 				case size.Event:
-					if e.WidthPx <= 0 {
-						continue
-					}
-					d.currentSize = e
-					currentOrientation = e.Orientation
-					currentDPI = e.PixelsPerPt * 72
-					d.setTheme(e.DarkMode)
-
-					dev := &d.device
-					insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
-						dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
-					dev.safeTop = e.InsetTopPx
-					dev.safeLeft = e.InsetLeftPx
-					dev.safeBottom = e.InsetBottomPx
-					dev.safeRight = e.InsetRightPx
-					c.scale = granio.CurrentDevice().SystemScaleForWindow(nil)
-					c.Painter().SetFrameBufferScale(1.0)
-
-					if insetChange {
-						current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
-					}
-					// make sure that we paint on the next frame
-					c.Content().Refresh()
+					d.handleSize(e, current, c)
 				case paint.Event:
 					d.handlePaint(e, current)
 					if !e.External {
 						requestAnimationFrame()
 					}
 				case touch.Event:
-					switch e.Type {
-					case touch.TypeBegin:
-						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeMove:
-						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
-					case touch.TypeEnd:
-						d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
-						if d.drawable && !requestAnimationFrame() && c.HasDirty() {
-							d.sendPaintEvent()
-						}
-					}
+					d.handleTouch(e, current, c, requestAnimationFrame)
 				case mouse.ScrollEvent:
 					d.scrollCanvas(current, e)
 				case key.Event:
-					if runtime.GOOS == goos.Android && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
-						break // we are getting release/press on backspace during soft backspace
-					}
-
-					switch e.Direction {
-					case key.DirPress:
-						d.typeDownCanvas(c, e.Rune, e.Code, e.Modifiers)
-					case key.DirRelease:
-						d.typeUpCanvas(c, e.Rune, e.Code, e.Modifiers)
-					}
+					d.handleKey(e, c)
 				}
 			}
 		}
 	}, d.renderMode == publicdriver.RenderSoftware)
+}
+
+func (d *driver) requestFrame(frameClock interface{ RequestAnimationFrame() bool }, frameRequestedAt *time.Time) bool {
+	if frameClock == nil || !d.drawable || !d.animation.HasAnimations() ||
+		d.currentSize.WidthPx <= 0 || d.currentSize.HeightPx <= 0 {
+		return false
+	}
+	if frameRequestedAt.IsZero() {
+		if !frameClock.RequestAnimationFrame() {
+			return false
+		}
+		*frameRequestedAt = time.Now()
+	}
+	return true
+}
+
+func (d *driver) handleSize(e size.Event, current *window, c *canvas) {
+	if e.WidthPx <= 0 {
+		return
+	}
+	d.currentSize = e
+	currentOrientation = e.Orientation
+	currentDPI = e.PixelsPerPt * pointsPerInch
+	d.setTheme(e.DarkMode)
+
+	dev := &d.device
+	insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
+		dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
+	dev.safeTop = e.InsetTopPx
+	dev.safeLeft = e.InsetLeftPx
+	dev.safeBottom = e.InsetBottomPx
+	dev.safeRight = e.InsetRightPx
+	c.scale = granio.CurrentDevice().SystemScaleForWindow(nil)
+	c.Painter().SetFrameBufferScale(1.0)
+
+	if insetChange {
+		current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
+	}
+	// make sure that we paint on the next frame
+	c.Content().Refresh()
+}
+
+func (d *driver) handleTouch(e touch.Event, current *window, c *canvas, requestAnimationFrame func() bool) {
+	switch e.Type {
+	case touch.TypeBegin:
+		d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
+	case touch.TypeMove:
+		d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
+	case touch.TypeEnd:
+		d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
+		if d.drawable && !requestAnimationFrame() && c.HasDirty() {
+			d.sendPaintEvent()
+		}
+	}
+}
+
+func (d *driver) handleKey(e key.Event, c *canvas) {
+	if runtime.GOOS == goos.Android && e.Code == key.CodeDeleteBackspace && e.Rune < 0 && d.device.keyboardShown {
+		return // we are getting release/press on backspace during soft backspace
+	}
+
+	switch e.Direction {
+	case key.DirPress:
+		d.typeDownCanvas(c, e.Rune, e.Code, e.Modifiers)
+	case key.DirRelease:
+		d.typeUpCanvas(c, e.Rune, e.Code, e.Modifiers)
+	}
 }
 
 func (*driver) SetDisableScreenBlanking(disable bool) {
@@ -480,7 +501,7 @@ func (d *driver) paintWindow(window granio.Window, s granio.Size) {
 		c.Painter().Clear()
 	} else {
 		r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
-		max16bit := float32(255 * 255)
+		max16bit := float32(0xff * 0xff)
 		d.glctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
 		d.glctx.Clear(gl.ColorBufferBit)
 	}
@@ -606,7 +627,7 @@ func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
 				d.DoFromGoroutine(func() {
 					wid.Dragged(ev)
 				}, false)
-				time.Sleep(time.Millisecond * 16)
+				time.Sleep(time.Millisecond * idleFrameMillis)
 			}
 
 			d.DoFromGoroutine(wid.DragEnd, false)

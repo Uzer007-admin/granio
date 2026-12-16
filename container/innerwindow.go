@@ -14,6 +14,10 @@ import (
 	"github.com/Uzer007-admin/granio/v3/widget"
 )
 
+const (
+	shadowOffsetDivisor = 8
+)
+
 type titleBarButtonMode int
 
 const (
@@ -524,7 +528,7 @@ func configureShadow(bg *canvas.Rectangle, active bool, th granio.Theme, v grani
 	}
 
 	bg.Shadow.Color = th.Color(theme.ColorNameShadow, v)
-	bg.Shadow.Offset = granio.NewPos(radius/8, radius/4)
+	bg.Shadow.Offset = granio.NewPos(radius/shadowOffsetDivisor, radius/4)
 	bg.Shadow.Spread = radius / 2
 	bg.Shadow.BlurRadius = radius
 }

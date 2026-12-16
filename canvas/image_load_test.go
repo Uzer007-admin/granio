@@ -42,7 +42,7 @@ func TestLoadImageLimitsAndHTTPFailures(t *testing.T) {
 
 func TestLoadImageCancelsPendingHTTP(t *testing.T) {
 	started := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-r.Context().Done()
 	}))

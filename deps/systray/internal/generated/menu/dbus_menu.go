@@ -10,68 +10,69 @@ import (
 	"github.com/Uzer007-admin/dbus/v5/introspect"
 )
 
-var (
-	// Introspection for com.canonical.dbusmenu
-	IntrospectDataDbusmenu = introspect.Interface{
-		Name: "com.canonical.dbusmenu",
-		Methods: []introspect.Method{{Name: "GetLayout", Args: []introspect.Arg{
+// Introspection for com.canonical.dbusmenu
+var IntrospectDataDbusmenu = introspect.Interface{
+	Name: "com.canonical.dbusmenu",
+	Methods: []introspect.Method{
+		{Name: "GetLayout", Args: []introspect.Arg{
 			{Name: "parentId", Type: "i", Direction: "in"},
 			{Name: "recursionDepth", Type: "i", Direction: "in"},
 			{Name: "propertyNames", Type: "as", Direction: "in"},
 			{Name: "revision", Type: "u", Direction: "out"},
 			{Name: "layout", Type: "(ia{sv}av)", Direction: "out"},
 		}},
-			{Name: "GetGroupProperties", Args: []introspect.Arg{
-				{Name: "ids", Type: "ai", Direction: "in"},
-				{Name: "propertyNames", Type: "as", Direction: "in"},
-				{Name: "properties", Type: "a(ia{sv})", Direction: "out"},
-			}},
-			{Name: "GetProperty", Args: []introspect.Arg{
-				{Name: "id", Type: "i", Direction: "in"},
-				{Name: "name", Type: "s", Direction: "in"},
-				{Name: "value", Type: "v", Direction: "out"},
-			}},
-			{Name: "Event", Args: []introspect.Arg{
-				{Name: "id", Type: "i", Direction: "in"},
-				{Name: "eventId", Type: "s", Direction: "in"},
-				{Name: "data", Type: "v", Direction: "in"},
-				{Name: "timestamp", Type: "u", Direction: "in"},
-			}},
-			{Name: "EventGroup", Args: []introspect.Arg{
-				{Name: "events", Type: "a(isvu)", Direction: "in"},
-				{Name: "idErrors", Type: "ai", Direction: "out"},
-			}},
-			{Name: "AboutToShow", Args: []introspect.Arg{
-				{Name: "id", Type: "i", Direction: "in"},
-				{Name: "needUpdate", Type: "b", Direction: "out"},
-			}},
-			{Name: "AboutToShowGroup", Args: []introspect.Arg{
-				{Name: "ids", Type: "ai", Direction: "in"},
-				{Name: "updatesNeeded", Type: "ai", Direction: "out"},
-				{Name: "idErrors", Type: "ai", Direction: "out"},
-			}},
-		},
-		Signals: []introspect.Signal{{Name: "ItemsPropertiesUpdated", Args: []introspect.Arg{
+		{Name: "GetGroupProperties", Args: []introspect.Arg{
+			{Name: "ids", Type: "ai", Direction: "in"},
+			{Name: "propertyNames", Type: "as", Direction: "in"},
+			{Name: "properties", Type: "a(ia{sv})", Direction: "out"},
+		}},
+		{Name: "GetProperty", Args: []introspect.Arg{
+			{Name: "id", Type: "i", Direction: "in"},
+			{Name: "name", Type: "s", Direction: "in"},
+			{Name: "value", Type: "v", Direction: "out"},
+		}},
+		{Name: "Event", Args: []introspect.Arg{
+			{Name: "id", Type: "i", Direction: "in"},
+			{Name: "eventId", Type: "s", Direction: "in"},
+			{Name: "data", Type: "v", Direction: "in"},
+			{Name: "timestamp", Type: "u", Direction: "in"},
+		}},
+		{Name: "EventGroup", Args: []introspect.Arg{
+			{Name: "events", Type: "a(isvu)", Direction: "in"},
+			{Name: "idErrors", Type: "ai", Direction: "out"},
+		}},
+		{Name: "AboutToShow", Args: []introspect.Arg{
+			{Name: "id", Type: "i", Direction: "in"},
+			{Name: "needUpdate", Type: "b", Direction: "out"},
+		}},
+		{Name: "AboutToShowGroup", Args: []introspect.Arg{
+			{Name: "ids", Type: "ai", Direction: "in"},
+			{Name: "updatesNeeded", Type: "ai", Direction: "out"},
+			{Name: "idErrors", Type: "ai", Direction: "out"},
+		}},
+	},
+	Signals: []introspect.Signal{
+		{Name: "ItemsPropertiesUpdated", Args: []introspect.Arg{
 			{Name: "updatedProps", Type: "a(ia{sv})", Direction: "out"},
 			{Name: "removedProps", Type: "a(ias)", Direction: "out"},
 		}},
-			{Name: "LayoutUpdated", Args: []introspect.Arg{
-				{Name: "revision", Type: "u", Direction: "out"},
-				{Name: "parent", Type: "i", Direction: "out"},
-			}},
-			{Name: "ItemActivationRequested", Args: []introspect.Arg{
-				{Name: "id", Type: "i", Direction: "out"},
-				{Name: "timestamp", Type: "u", Direction: "out"},
-			}},
-		},
-		Properties: []introspect.Property{{Name: "Version", Type: "u", Access: "read"},
-			{Name: "TextDirection", Type: "s", Access: "read"},
-			{Name: "Status", Type: "s", Access: "read"},
-			{Name: "IconThemePath", Type: "as", Access: "read"},
-		},
-		Annotations: []introspect.Annotation{},
-	}
-)
+		{Name: "LayoutUpdated", Args: []introspect.Arg{
+			{Name: "revision", Type: "u", Direction: "out"},
+			{Name: "parent", Type: "i", Direction: "out"},
+		}},
+		{Name: "ItemActivationRequested", Args: []introspect.Arg{
+			{Name: "id", Type: "i", Direction: "out"},
+			{Name: "timestamp", Type: "u", Direction: "out"},
+		}},
+	},
+	Properties: []introspect.Property{
+		{Name: "Version", Type: "u", Access: "read"},
+		{Name: "TextDirection", Type: "s", Access: "read"},
+		{Name: "Status", Type: "s", Access: "read"},
+		{Name: "IconThemePath", Type: "as", Access: "read"},
+	},
+	Annotations: []introspect.Annotation{},
+}
 
 // Signal is a common interface for all signals.
 type Signal interface {
@@ -247,7 +248,8 @@ func (*UnimplementedDbusmenu) GetLayout(parentId int32, recursionDepth int32, pr
 	V0 int32
 	V1 map[string]dbus.Variant
 	V2 []dbus.Variant
-}, err *dbus.Error) {
+}, err *dbus.Error,
+) {
 	err = &dbus.ErrMsgUnknownMethod
 	return
 }
@@ -255,7 +257,8 @@ func (*UnimplementedDbusmenu) GetLayout(parentId int32, recursionDepth int32, pr
 func (*UnimplementedDbusmenu) GetGroupProperties(ids []int32, propertyNames []string) (properties []struct {
 	V0 int32
 	V1 map[string]dbus.Variant
-}, err *dbus.Error) {
+}, err *dbus.Error,
+) {
 	err = &dbus.ErrMsgUnknownMethod
 	return
 }
@@ -275,7 +278,8 @@ func (*UnimplementedDbusmenu) EventGroup(events []struct {
 	V1 string
 	V2 dbus.Variant
 	V3 uint32
-}) (idErrors []int32, err *dbus.Error) {
+},
+) (idErrors []int32, err *dbus.Error) {
 	err = &dbus.ErrMsgUnknownMethod
 	return
 }
@@ -305,7 +309,8 @@ func (o *Dbusmenu) GetLayout(ctx context.Context, parentId int32, recursionDepth
 	V0 int32
 	V1 map[string]dbus.Variant
 	V2 []dbus.Variant
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, InterfaceDbusmenu+".GetLayout", 0, parentId, recursionDepth, propertyNames).Store(&revision, &layout)
 	return
 }
@@ -314,7 +319,8 @@ func (o *Dbusmenu) GetLayout(ctx context.Context, parentId int32, recursionDepth
 func (o *Dbusmenu) GetGroupProperties(ctx context.Context, ids []int32, propertyNames []string) (properties []struct {
 	V0 int32
 	V1 map[string]dbus.Variant
-}, err error) {
+}, err error,
+) {
 	err = o.object.CallWithContext(ctx, InterfaceDbusmenu+".GetGroupProperties", 0, ids, propertyNames).Store(&properties)
 	return
 }
@@ -337,7 +343,8 @@ func (o *Dbusmenu) EventGroup(ctx context.Context, events []struct {
 	V1 string
 	V2 dbus.Variant
 	V3 uint32
-}) (idErrors []int32, err error) {
+},
+) (idErrors []int32, err error) {
 	err = o.object.CallWithContext(ctx, InterfaceDbusmenu+".EventGroup", 0, events).Store(&idErrors)
 	return
 }

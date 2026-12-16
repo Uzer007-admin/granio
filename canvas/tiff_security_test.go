@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	// This is the decoder registry imported by Fyne's font renderer.
@@ -67,13 +68,26 @@ func TestTIFFPackBitsLimits(t *testing.T) {
 // packBitsTIFF creates a complete 1x1 grayscale TIFF, including its strip table.
 // The inputs are small even when they describe malicious expansion.
 func packBitsTIFF(order binary.ByteOrder, rows uint32, packed []byte) []byte {
-	tags := [][3]uint32{
-		{256, 4, 1}, {257, 4, 1}, {258, 3, 8}, {259, 3, 32773},
-		{262, 3, 1}, {273, 4, 0}, {277, 3, 1}, {278, 4, rows},
-		{279, 4, uint32(len(packed))},
+	stripBytes := uint64(len(packed))
+	if stripBytes > math.MaxUint32 {
+		panic("test strip exceeds TIFF offset range")
 	}
-	offset := 8 + 2 + 12*len(tags) + 4
-	tags[5][2] = uint32(offset)
+	tags := [...]struct {
+		id, kind uint16
+		value    uint32
+	}{
+		{256, 4, 1},
+		{257, 4, 1},
+		{258, 3, 8},
+		{259, 3, 32773},
+		{262, 3, 1},
+		{273, 4, 0},
+		{277, 3, 1},
+		{278, 4, rows},
+		{279, 4, uint32(stripBytes)},
+	}
+	const offset = 8 + 2 + 12*len(tags) + 4
+	tags[5].value = uint32(offset)
 	data := make([]byte, offset+len(packed))
 	copy(data, "II")
 	if order == binary.BigEndian {
@@ -84,13 +98,16 @@ func packBitsTIFF(order binary.ByteOrder, rows uint32, packed []byte) []byte {
 	order.PutUint16(data[8:10], uint16(len(tags)))
 	for i, tag := range tags {
 		entry := data[10+i*12 : 10+(i+1)*12]
-		order.PutUint16(entry, uint16(tag[0]))
-		order.PutUint16(entry[2:4], uint16(tag[1]))
+		order.PutUint16(entry, tag.id)
+		order.PutUint16(entry[2:4], tag.kind)
 		order.PutUint32(entry[4:8], 1)
-		if tag[1] == 3 {
-			order.PutUint16(entry[8:10], uint16(tag[2]))
+		if tag.kind == 3 {
+			if tag.value > math.MaxUint16 {
+				panic("test TIFF short out of range")
+			}
+			order.PutUint16(entry[8:10], uint16(tag.value))
 		} else {
-			order.PutUint32(entry[8:12], tag[2])
+			order.PutUint32(entry[8:12], tag.value)
 		}
 	}
 	copy(data[offset:], packed)
