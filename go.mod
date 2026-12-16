@@ -6,7 +6,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Uzer007-admin/dbus/v5 v5.3.1-0.20261216135158-0f35ac686e12
 	github.com/Uzer007-admin/gl v0.0.0-20261116045714-c77df2312098
-	github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261116045715-1d65ce853a6c
+	github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261216144331-c9104308f839
 	github.com/Uzer007-admin/granio/deps/gl-js v0.0.0-20261116050756-4d3e432e2887
 	github.com/Uzer007-admin/granio/deps/glfw-js v0.0.0-20261116050756-4d3e432e2887
 	github.com/Uzer007-admin/granio/deps/image v0.0.0-20261116050756-4d3e432e2887

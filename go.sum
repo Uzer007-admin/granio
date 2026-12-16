@@ -6,8 +6,8 @@ github.com/Uzer007-admin/gl v0.0.0-20261116045714-c77df2312098 h1:OlY4lZTe6qrq9F
 github.com/Uzer007-admin/gl v0.0.0-20261116045714-c77df2312098/go.mod h1:rnvsgi72RuLdSrQ+HTxphW5RAuECXbpaEaOhUJO0HnI=
 github.com/Uzer007-admin/glfw/v3.4/glfw v0.1.0-pre.2.0.20261017234256-57a5925f8166 h1:BGdAUZESzYYdkn1m9gE39tildVtxNBprsKCnywoWxCY=
 github.com/Uzer007-admin/glfw/v3.4/glfw v0.1.0-pre.2.0.20261017234256-57a5925f8166/go.mod h1:awU63+JR8VyweAirNHK6xWX3GBBlLCW4ceFHQspDksQ=
-github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261116045715-1d65ce853a6c h1:wCQH33ziKZMHXKgvSO1xbW1s5I8yQ/HSMlelJ5V0sQ8=
-github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261116045715-1d65ce853a6c/go.mod h1:U4vsmxc7xttlZoKbMf7oB3M4EJEn6n3Ui1d+u/kA8kk=
+github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261216144331-c9104308f839 h1:xsRv93gu4RYDAybsmh26s09LfFn1QPIw32vnayJ7Fpk=
+github.com/Uzer007-admin/glfw/v3.5/glfw v0.0.0-20261216144331-c9104308f839/go.mod h1:U4vsmxc7xttlZoKbMf7oB3M4EJEn6n3Ui1d+u/kA8kk=
 github.com/Uzer007-admin/granio/deps/gl-js v0.0.0-20261116050756-4d3e432e2887 h1:Oj+cSOd3fXXzjkU8rvlOYSQhz3nzxUXtxn7cEGjZ+jA=
 github.com/Uzer007-admin/granio/deps/gl-js v0.0.0-20261116050756-4d3e432e2887/go.mod h1:lovIGQCerv6F193granJxgDIEUbQRGc6HYuDqlTnrXU=
 github.com/Uzer007-admin/granio/deps/glfw-js v0.0.0-20261116050756-4d3e432e2887 h1:TqDWT6N7uQ/1gk7eHtV3TQwdQSkp6xnZG6TS6KK5SFg=

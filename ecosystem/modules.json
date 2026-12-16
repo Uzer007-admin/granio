@@ -25,8 +25,8 @@
     "directory": "deps/glfw"
   },
   "github.com/Uzer007-admin/glfw/v3.5/glfw": {
-    "version": "v0.0.0-20261116045715-1d65ce853a6c",
-    "commit": "1d65ce853a6cb77d84bea98db738f40658950fb9",
+    "version": "v0.0.0-20261216144331-c9104308f839",
+    "commit": "c9104308f839c4c969ae0e0553687b8bab2df860",
     "directory": "deps/glfw"
   },
   "github.com/Uzer007-admin/granio/v2": {
