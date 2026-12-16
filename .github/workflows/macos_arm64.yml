@@ -81,6 +81,8 @@ jobs:
         with:
           architecture: arm64
           go-version: stable
+          # Кеш модулей уже восстановлен на этом исполнителе при установке первой версии Go.
+          cache: false
       - *architecture
       - *packages
       - *window
