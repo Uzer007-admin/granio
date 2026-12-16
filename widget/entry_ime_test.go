@@ -1,12 +1,13 @@
 package widget
 
 import (
+	"testing"
+
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/data/binding"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
 	"github.com/Uzer007-admin/granio/v3/test"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestEntryCompositionIsUncommittedAndAtomic(t *testing.T) {

@@ -3,9 +3,10 @@
 package glfw
 
 import (
+	"os"
+
 	"github.com/Uzer007-admin/glfw/v3.5/glfw"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
-	"os"
 )
 
 func (d *gLDriver) DisplayInfo() desktop.DisplayInfo {

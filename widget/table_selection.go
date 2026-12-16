@@ -1,10 +1,11 @@
 package widget
 
 import (
+	"sort"
+
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/canvas"
 	"github.com/Uzer007-admin/granio/v3/theme"
-	"sort"
 )
 
 // Selected returns a copy of selected cells in row, column order.

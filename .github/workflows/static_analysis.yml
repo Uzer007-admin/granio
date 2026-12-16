@@ -2,9 +2,6 @@ name: Static Analysis
 on: [push, pull_request]
 permissions:
   contents: read
-env:
-  CC: "clang"
-  CGO_LDFLAGS: "-fuse-ld=lld"
 
 jobs:
   static_analysis:
@@ -32,6 +29,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends clang lld libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libwayland-dev libx11-dev libxkbcommon-dev xorg-dev xvfb language-pack-en
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CGO_LDFLAGS=-fuse-ld=lld" >> "$GITHUB_ENV"
         if: ${{ runner.os == 'Linux' }}
 
       - name: Set environment variable LANG
@@ -42,6 +41,7 @@ jobs:
         if: ${{ runner.os != 'Windows' }} # TODO: On Windows the checks all succeed but there is a compiler issue that cannot be ignored using the configuration.
         uses: golangci/golangci-lint-action@v9.3.0
         with:
+          version: v2.16.0
           args: '--verbose'
 
       - name: Install analysis tools

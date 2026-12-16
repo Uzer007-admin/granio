@@ -2041,19 +2041,21 @@ func TestWindow_CloseInterception(t *testing.T) {
 	// Note: The #Close() is run asynchronously when the window is notified about the viewport close.
 	// Therefore, we have to wait some time before checking its state via the onClosed callback.
 
-	d := NewGLDriver().(*gLDriver)
 	t.Run("when closing window with #Close()", func(t *testing.T) {
 		w := createWindow("test")
 		onIntercepted := false
 		onClosed := false
 		w.SetCloseIntercept(func() { onIntercepted = true })
 		w.SetOnClosed(func() { onClosed = true })
-		w.Close()
+		// Check the native flag before the event loop reclaims the handle.
+		// Only the driver may destroy the window and release its painter.
+		runOnMain(func() {
+			w.window.Close()
+			assert.True(t, w.viewport.ShouldClose()) // For #2694
+		})
 
 		assert.False(t, onIntercepted, "the interceptor should not have been called")
 		assert.True(t, onClosed, "the on closed handler should have been called")
-		assert.True(t, w.viewport.ShouldClose()) // For #2694
-		w.destroy(d)
 	})
 
 	t.Run("when window is closed from the outside (notified by GLFW callback)", func(t *testing.T) {
@@ -2071,7 +2073,7 @@ func TestWindow_CloseInterception(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 			// hopefully enough time to let an unexpected asynchronous Close() finish.
 		}
-		w.destroy(d)
+		w.Close()
 	})
 
 	t.Run("when window is closed from the outside but no interceptor is set", func(t *testing.T) {
@@ -2085,7 +2087,6 @@ func TestWindow_CloseInterception(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 			t.Error("window was not closed")
 		}
-		w.destroy(d)
 	})
 }
 

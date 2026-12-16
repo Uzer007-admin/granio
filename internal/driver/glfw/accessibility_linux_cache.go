@@ -3,8 +3,9 @@
 package glfw
 
 import (
-	"github.com/Uzer007-admin/dbus/v5"
 	"slices"
+
+	"github.com/Uzer007-admin/dbus/v5"
 )
 
 const atspiCache = "org.a11y.atspi.Cache"

@@ -1,9 +1,10 @@
 package theme
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
 	"image/color"
 	"testing"
+
+	"github.com/Uzer007-admin/granio/v3"
 )
 
 func TestModernSystemPaletteAndExplicitAccent(t *testing.T) {

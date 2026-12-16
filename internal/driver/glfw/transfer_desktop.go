@@ -4,9 +4,10 @@ package glfw
 
 import (
 	"errors"
+	"slices"
+
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
-	"slices"
 )
 
 var _ desktop.DataDropWindow = (*window)(nil)

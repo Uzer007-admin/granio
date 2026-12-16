@@ -1,10 +1,11 @@
 package theme
 
 import (
-	"github.com/stretchr/testify/require"
 	"image/color"
 	"math"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestModernContrastAndTextScaling(t *testing.T) {

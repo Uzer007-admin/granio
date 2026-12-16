@@ -1,9 +1,10 @@
 package async_test
 
 import (
-	"github.com/Uzer007-admin/granio/v3/internal/async"
 	"testing"
 	"time"
+
+	"github.com/Uzer007-admin/granio/v3/internal/async"
 )
 
 func TestUnboundedNotificationPublishesReadyWork(t *testing.T) {

@@ -1,9 +1,10 @@
 package widget
 
 import (
+	"testing"
+
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestIMEReplacementAndRichUndo(t *testing.T) {

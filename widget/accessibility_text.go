@@ -1,9 +1,10 @@
 package widget
 
 import (
+	"unicode/utf8"
+
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/theme"
-	"unicode/utf8"
 )
 
 func (e *Entry) AccessibilityScrollTextRange(start, end int, alignTop bool) bool {

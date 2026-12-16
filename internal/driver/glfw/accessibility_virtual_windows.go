@@ -8,8 +8,9 @@ package glfw
 import "C"
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
 	"unsafe"
+
+	"github.com/Uzer007-admin/granio/v3"
 )
 
 //export goWinAccessibilityRealize

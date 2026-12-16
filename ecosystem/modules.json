@@ -5,8 +5,8 @@
     "directory": "deps/gl"
   },
   "github.com/Uzer007-admin/dbus/v5": {
-    "version": "v5.3.1-0.20261116045717-089d7aee01c5",
-    "commit": "089d7aee01c57a3ae5097ca2c210411c8a03158b",
+    "version": "v5.3.1-0.20261216135158-0f35ac686e12",
+    "commit": "0f35ac686e1244fb16737add10c2b996f322607a",
     "directory": "deps/dbus"
   },
   "github.com/Uzer007-admin/glow": {

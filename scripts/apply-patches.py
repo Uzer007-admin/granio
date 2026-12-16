@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import sys
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +16,8 @@ PATCHES = (
 
 
 def main():
+    # Windows runners may use the ANSI code page even for redirected output.
+    sys.stdout.reconfigure(encoding="utf-8")
     for directory, filename in PATCHES:
         module = ROOT / directory / "go.mod"
         if module.is_file() and module.read_text(encoding="utf-8").startswith("module github.com/Uzer007-admin/"):

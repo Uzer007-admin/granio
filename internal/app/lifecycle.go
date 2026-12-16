@@ -1,10 +1,11 @@
 package app
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
-	"github.com/Uzer007-admin/granio/v3/internal/async"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Uzer007-admin/granio/v3"
+	"github.com/Uzer007-admin/granio/v3/internal/async"
 )
 
 var _ granio.Lifecycle = (*Lifecycle)(nil)

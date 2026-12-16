@@ -1,10 +1,11 @@
 package widget
 
 import (
+	"image/color"
+
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/canvas"
 	"github.com/Uzer007-admin/granio/v3/theme"
-	"image/color"
 )
 
 func colorsEqual(a, b color.Color) bool {

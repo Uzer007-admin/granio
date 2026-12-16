@@ -3,9 +3,10 @@
 package glfw
 
 import (
-	"github.com/go-text/typesetting/segmenter"
 	"slices"
 	"sort"
+
+	"github.com/go-text/typesetting/segmenter"
 )
 
 // Shared Unicode boundaries for UIA and AT-SPI. Native UTF-16 conversion happens

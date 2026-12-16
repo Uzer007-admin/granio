@@ -3,9 +3,10 @@
 package glfw
 
 import (
+	"testing"
+
 	"github.com/Uzer007-admin/glfw/v3.5/glfw"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestNestedNativeContexts(t *testing.T) {

@@ -13,8 +13,6 @@ import "C"
 
 import (
 	"fmt"
-	"github.com/Uzer007-admin/granio/v3"
-	"github.com/Uzer007-admin/granio/v3/internal/scale"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,6 +21,9 @@ import (
 	"sync/atomic"
 	"unicode/utf16"
 	"unsafe"
+
+	"github.com/Uzer007-admin/granio/v3"
+	"github.com/Uzer007-admin/granio/v3/internal/scale"
 )
 
 type winAccessibility struct {

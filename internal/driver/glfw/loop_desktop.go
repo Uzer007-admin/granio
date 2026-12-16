@@ -3,11 +3,12 @@
 package glfw
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
-	"github.com/Uzer007-admin/granio/v3/internal/build"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Uzer007-admin/granio/v3"
+	"github.com/Uzer007-admin/granio/v3/internal/build"
 
 	"github.com/Uzer007-admin/glfw/v3.5/glfw"
 )

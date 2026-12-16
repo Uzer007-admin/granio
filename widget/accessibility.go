@@ -1,9 +1,10 @@
 package widget
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/Uzer007-admin/granio/v3"
 )
 
 func (e *Entry) AccessibilityLabel() string             { return e.PlaceHolder }

@@ -1,4 +1,4 @@
-//go:build linux && !wayland && !no_glfw && !wasm && !test_web_driver
+//go:build linux && !wayland && !no_glfw && !mobile && !wasm && !test_web_driver
 
 package glfw
 

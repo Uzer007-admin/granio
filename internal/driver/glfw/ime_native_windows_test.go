@@ -4,12 +4,13 @@ package glfw
 
 import (
 	"encoding/binary"
-	"github.com/Uzer007-admin/granio/v3/driver/desktop"
-	"github.com/Uzer007-admin/granio/v3/widget"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"unicode/utf16"
 	"unsafe"
+
+	"github.com/Uzer007-admin/granio/v3/driver/desktop"
+	"github.com/Uzer007-admin/granio/v3/widget"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTSFTextStoreNativeContract(t *testing.T) {

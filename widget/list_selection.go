@@ -1,8 +1,9 @@
 package widget
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
 	"sort"
+
+	"github.com/Uzer007-admin/granio/v3"
 )
 
 // Selected returns a copy of the selected row IDs in ascending order.

@@ -7,7 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/Uzer007-admin/gl/capabilities"
-	"github.com/Uzer007-admin/gl/v2.1/fyne"
+	gl "github.com/Uzer007-admin/gl/v2.1/fyne"
 
 	"github.com/Uzer007-admin/granio/v3"
 )

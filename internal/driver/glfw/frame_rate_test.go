@@ -3,11 +3,12 @@
 package glfw
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
-	"github.com/stretchr/testify/require"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Uzer007-admin/granio/v3"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNativeFrameRates(t *testing.T) {

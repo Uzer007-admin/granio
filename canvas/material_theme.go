@@ -1,10 +1,11 @@
 package canvas
 
 import (
-	"github.com/Uzer007-admin/granio/v3"
-	"github.com/Uzer007-admin/granio/v3/theme"
 	"image/color"
 	"math"
+
+	"github.com/Uzer007-admin/granio/v3"
+	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
 // NewThemedMaterial resolves an in-canvas surface token. Native window backdrops
