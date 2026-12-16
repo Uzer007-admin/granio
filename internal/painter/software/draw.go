@@ -85,11 +85,42 @@ func drawGradient(c granio.Canvas, g gradient, pos granio.Position, base *image.
 	width := scale.ToScreenCoordinate(c, bounds.Width)
 	height := scale.ToScreenCoordinate(c, bounds.Height)
 	x, y := scale.ToScreenCoordinate(c, pos.X), scale.ToScreenCoordinate(c, pos.Y)
-	if width <= 0 || height <= 0 || !image.Rect(x, y, x+width, y+height).Overlaps(clip) {
+	visible := image.Rect(x, y, x+width, y+height).Intersect(clip)
+	if width <= 0 || height <= 0 || visible.Empty() {
 		return
 	}
+	// Scroll shadows move between frames, but their pixels depend only
+	// on the physical dimensions, colors and direction or center.
+	if target, cache := bitmapTarget(c, base); cache != nil {
+		if key, ok := gradientKey(g, width, height); ok {
+			tex := cache.get(key)
+			if tex == nil {
+				tex = g.Generate(width, height)
+				cache.add(key, tex)
+			}
+			draw.Draw(target, visible, tex, visible.Min.Sub(image.Pt(x, y)), draw.Over)
+			return
+		}
+	}
 	tex := g.Generate(width, height)
-	drawTex(x, y, width, height, base, tex, clip, 1.0)
+	target, _ := bitmapTarget(c, base)
+	drawTex(x, y, width, height, target, tex, clip, 1.0)
+}
+
+func gradientKey(g gradient, width, height int) (gradientBitmapKey, bool) {
+	key := gradientBitmapKey{width: width, height: height}
+	switch v := g.(type) {
+	case *canvas.LinearGradient:
+		key.start, key.end = bitmapColor(v.StartColor), bitmapColor(v.EndColor)
+		key.x = math.Float64bits(v.Angle)
+	case *canvas.RadialGradient:
+		key.start, key.end = bitmapColor(v.StartColor), bitmapColor(v.EndColor)
+		key.radial = true
+		key.x, key.y = math.Float64bits(v.CenterOffsetX), math.Float64bits(v.CenterOffsetY)
+	default:
+		return key, false // Custom generators may depend on more than these values.
+	}
+	return key, true
 }
 
 func drawImage(c granio.Canvas, img *canvas.Image, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
@@ -155,10 +186,11 @@ func drawImage(c granio.Canvas, img *canvas.Image, pos granio.Position, base *im
 	}
 
 	cornerRadius := min(painter.GetMaximumRadius(bounds), img.CornerRadius)
-	drawPixels(scaledX, scaledY, width, height, img.ScaleMode, base, rawImg, clip, img.Alpha(), cornerRadius*c.Scale())
+	target, _ := bitmapTarget(c, base)
+	drawPixels(scaledX, scaledY, width, height, img.ScaleMode, target, rawImg, clip, img.Alpha(), cornerRadius*c.Scale())
 }
 
-func drawPixels(x, y, width, height int, mode canvas.ImageScale, base *image.NRGBA, origImg image.Image, clip image.Rectangle, alpha float64, radius float32) {
+func drawPixels(x, y, width, height int, mode canvas.ImageScale, base draw.Image, origImg image.Image, clip image.Rectangle, alpha float64, radius float32) {
 	if width <= 0 || height <= 0 || !image.Rect(x, y, x+width, y+height).Overlaps(clip) {
 		return
 	}
@@ -168,6 +200,17 @@ func drawPixels(x, y, width, height int, mode canvas.ImageScale, base *image.NRG
 		return
 	}
 
+	// A fully visible opaque raster can be scaled straight into the
+	// window. No temporary full-size bitmap or second blend is needed.
+	if frame, ok := base.(*image.RGBA); ok && mode == canvas.ImageScaleSmooth && alpha == 1 && radius == 0 {
+		out := image.Rect(x, y, x+width, y+height)
+		if out.In(clip) && out.In(frame.Rect) {
+			dst := image.NRGBA{Pix: frame.Pix[frame.PixOffset(x, y):], Stride: frame.Stride, Rect: out}
+			if painter.TryScaleOpaque(&dst, origImg) {
+				return
+			}
+		}
+	}
 	scaledBounds := image.Rect(0, 0, width, height)
 	scaledImg := image.NewNRGBA(scaledBounds)
 	switch mode {
@@ -222,7 +265,7 @@ func drawClippedVector(base *image.NRGBA, bounds image.Rectangle, raw image.Imag
 	draw.Draw(base, bounds, raw, src, draw.Over)
 }
 
-func drawTex(x, y, width, height int, base *image.NRGBA, tex image.Image, clip image.Rectangle, alpha float64) {
+func drawTex(x, y, width, height int, base draw.Image, tex image.Image, clip image.Rectangle, alpha float64) {
 	outBounds := image.Rect(x, y, x+width, y+height)
 	clippedBounds := clip.Intersect(outBounds)
 	srcPt := tex.Bounds().Min.Add(clippedBounds.Min.Sub(outBounds.Min))
@@ -234,7 +277,14 @@ func drawTex(x, y, width, height int, base *image.NRGBA, tex image.Image, clip i
 	}
 }
 
-func drawText(c granio.Canvas, text *canvas.Text, pos granio.Position, base *image.NRGBA, clip image.Rectangle, bitmaps *textBitmapCache) {
+func bitmapTarget(c granio.Canvas, base *image.NRGBA) (draw.Image, *bitmapCache) {
+	if f, ok := c.(*frameCanvas); ok && f.opaque.Pix != nil {
+		return &f.opaque, &f.bitmaps
+	}
+	return base, nil
+}
+
+func drawText(c granio.Canvas, text *canvas.Text, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
 	bounds := text.MinSize()
 	width := scale.ToScreenCoordinate(c, bounds.Width+painter.VectorPad(text)) // potentially italic overspill
 	height := scale.ToScreenCoordinate(c, bounds.Height+painter.TextVectorPad) // space below for descenders / underline
@@ -261,9 +311,10 @@ func drawText(c granio.Canvas, text *canvas.Text, pos granio.Position, base *ima
 	imgBounds := image.Rect(scaledX, scaledY, scaledX+width, scaledY+height)
 	clippedBounds := clip.Intersect(imgBounds)
 	if !clippedBounds.Empty() && width > 0 && height > 0 {
+		target, bitmaps := bitmapTarget(c, base)
 		txtImg := rasterizeText(c, text, textColor, width, height, bitmaps)
 		srcPt := clippedBounds.Min.Sub(imgBounds.Min)
-		draw.Draw(base, clippedBounds, txtImg, srcPt, draw.Over)
+		draw.Draw(target, clippedBounds, txtImg, srcPt, draw.Over)
 	}
 
 	if text.TextStyle.Underline || text.TextStyle.Strikethrough {
@@ -281,23 +332,24 @@ func drawText(c granio.Canvas, text *canvas.Text, pos granio.Position, base *ima
 	}
 }
 
-func rasterizeText(c granio.Canvas, text *canvas.Text, textColor color.Color, width, height int, bitmaps *textBitmapCache) *image.RGBA {
+func rasterizeText(c granio.Canvas, text *canvas.Text, textColor color.Color, width, height int, bitmaps *bitmapCache) image.Image {
 	face := painter.CachedFontFace(text.TextStyle, text.FontSource, text)
 	pixelScale := c.Scale()
 	var key textBitmapKey
 	if bitmaps != nil {
-		r, g, b, a := textColor.RGBA()
 		key = textBitmapKey{text: text.Text, size: text.TextSize, style: text.TextStyle,
 			font: face, width: width, height: height, scale: pixelScale,
-			color: color.RGBA64{R: uint16(r), G: uint16(g), B: uint16(b), A: uint16(a)}}
+			color: bitmapColor(textColor)}
 		if cached := bitmaps.get(key); cached != nil {
 			return cached
 		}
 	}
 	bitmap := image.NewRGBA(image.Rect(0, 0, width, height))
-	painter.DrawString(bitmap, text.Text, textColor, face.Fonts, text.TextSize, pixelScale, text.TextStyle)
 	if bitmaps != nil {
+		bitmaps.text.DrawString(bitmap, text.Text, textColor, face.Fonts, text.TextSize, pixelScale, text.TextStyle, 0)
 		bitmaps.add(key, bitmap)
+	} else {
+		painter.DrawString(bitmap, text.Text, textColor, face.Fonts, text.TextSize, pixelScale, text.TextStyle)
 	}
 	return bitmap
 }
@@ -314,15 +366,19 @@ func drawRaster(c granio.Canvas, rast *canvas.Raster, pos granio.Position, base 
 		return
 	}
 
+	alpha := rast.Alpha()
+	if alpha <= 0 {
+		return
+	}
 	pix := rast.Generator(width, height)
 	if pix == nil {
 		return
 	}
-	if pix.Bounds().Size() != image.Pt(width, height) {
-		drawPixels(scaledX, scaledY, width, height, rast.ScaleMode, base, pix, clip, 1.0, 0.0)
-	} else {
-		drawTex(scaledX, scaledY, width, height, base, pix, clip, 1.0)
+	if f, ok := c.(*frameCanvas); ok {
+		f.rasterPixels += uint64(width) * uint64(height)
 	}
+	target, _ := bitmapTarget(c, base)
+	drawPixels(scaledX, scaledY, width, height, rast.ScaleMode, target, pix, clip, min(1, alpha), 0)
 }
 
 func drawOblongStroke(c granio.Canvas, obj granio.CanvasObject, width, height float32, shadow canvas.Shadow, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
@@ -338,10 +394,34 @@ func drawOblongStroke(c granio.Canvas, obj granio.CanvasObject, width, height fl
 	if bounds.Empty() {
 		return
 	}
-	raw := painter.DrawRectangle(obj.(*canvas.Rectangle), width, height, pad, func(in float32) float32 {
-		return float32(math.Round(float64(in) * float64(c.Scale())))
+	rect := obj.(*canvas.Rectangle)
+	if bitmapColor(rect.FillColor).A == 0 && (rect.StrokeWidth <= 0 || bitmapColor(rect.StrokeColor).A == 0) {
+		return // invisible focus/hover layer, shadow (if any) already painted
+	}
+	target, bitmaps := bitmapTarget(c, base)
+	raw := rasterizeRectangle(rect, width, height, pad, c.Scale(), bitmaps)
+	draw.Draw(target, bounds, raw, bounds.Min.Sub(image.Pt(scaledX, scaledY)), draw.Over)
+}
+
+func rasterizeRectangle(rect *canvas.Rectangle, width, height, pad, pixelScale float32, bitmaps *bitmapCache) image.Image {
+	var key rectangleBitmapKey
+	if bitmaps != nil {
+		key = rectangleBitmapKey{
+			width: width, height: height, pad: pad, scale: pixelScale, strokeWidth: rect.StrokeWidth,
+			corners: rect.EffectiveCornerRadii(granio.NewSize(width, height)),
+			fill:    bitmapColor(rect.FillColor), stroke: bitmapColor(rect.StrokeColor),
+		}
+		if cached := bitmaps.get(key); cached != nil {
+			return cached
+		}
+	}
+	raw := painter.DrawRectangle(rect, width, height, pad, func(in float32) float32 {
+		return float32(math.Round(float64(in) * float64(pixelScale)))
 	})
-	drawClippedVector(base, bounds, raw, image.Pt(scaledX, scaledY))
+	if bitmaps != nil {
+		bitmaps.add(key, raw)
+	}
+	return raw
 }
 
 func drawPolygon(c granio.Canvas, polygon *canvas.RegularPolygon, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {
@@ -489,7 +569,11 @@ func fillRectFastPath(base *image.NRGBA, bounds image.Rectangle, fill color.Colo
 		return false
 	}
 
-	nr, ng, nb := uint8(r>>8), uint8(g>>8), uint8(b>>8) //gosec:disable G115 -- RGBA() components are 16-bit, >>8 always fits uint8
+	fillOpaqueRect(base, bounds, uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return true
+}
+
+func fillOpaqueRect(base *image.NRGBA, bounds image.Rectangle, nr, ng, nb uint8) {
 	stride := base.Stride
 	rowBytes := bounds.Dx() * 4
 	offset := base.PixOffset(bounds.Min.X, bounds.Min.Y)
@@ -502,7 +586,6 @@ func fillRectFastPath(base *image.NRGBA, bounds image.Rectangle, fill color.Colo
 		offset += stride
 		copy(base.Pix[offset:offset+rowBytes], row)
 	}
-	return true
 }
 
 func drawEllipse(c granio.Canvas, ellipse *canvas.Ellipse, pos granio.Position, base *image.NRGBA, clip image.Rectangle) {

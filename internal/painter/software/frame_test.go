@@ -1,6 +1,7 @@
 package software_test
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/painter/software"
 	"github.com/Uzer007-admin/granio/v3/test"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/image/draw"
 )
 
 type scaledFrameCanvas struct {
@@ -19,6 +21,103 @@ type scaledFrameCanvas struct {
 }
 
 func (c scaledFrameCanvas) Scale() float32 { return c.factor }
+
+// A cached list with a rounded search field. Redrawing the same frame
+// isolates compositing and rasterization from database and widget work.
+func BenchmarkFrameSearchList(b *testing.B) {
+	c := test.NewCanvas()
+	size := granio.NewSize(1040, 680)
+	c.Resize(size)
+	p := software.NewFramePainter(c)
+	p.SetOutputSize(1040, 680)
+	field := canvas.NewRectangle(color.NRGBA{R: 36, G: 36, B: 36, A: 255})
+	field.StrokeColor, field.StrokeWidth, field.CornerRadius = color.Gray{Y: 87}, 1, 8
+	field.Resize(granio.NewSize(850, 36))
+	label := canvas.NewText("Запись 0042    ·    2026    ·    Документ для проверки списка", color.White)
+	label.Resize(granio.NewSize(920, 30))
+	paint := func() {
+		p.Clear()
+		p.Paint(field, granio.NewPos(12, 8), size, nil)
+		for i := range 20 {
+			p.Paint(label, granio.NewPos(16, 54+float32(i)*30), size, nil)
+		}
+	}
+	paint()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		paint()
+	}
+}
+
+func TestFrameRasterAlphaAndPixelBudget(t *testing.T) {
+	c := scaledFrameCanvas{test.NewCanvas(), 2}
+	p := software.NewFramePainter(c)
+	p.SetOutputSize(64, 64)
+	p.Clear()
+	black := canvas.NewRectangle(color.Black)
+	black.Resize(granio.NewSize(32, 32))
+	p.Paint(black, granio.Position{}, c.Size(), nil)
+	for i, scaled := range []bool{false, true} {
+		r := canvas.NewRaster(func(w, h int) image.Image {
+			if scaled {
+				w, h = 1, 1
+			}
+			im := image.NewRGBA(image.Rect(0, 0, w, h))
+			for j := range im.Pix {
+				im.Pix[j] = 255
+			}
+			return im
+		})
+		r.Resize(granio.NewSize(10, 10))
+		r.Translucency = .5
+		p.Paint(r, granio.NewPos(float32(i)*10, 0), c.Size(), nil)
+		got := p.Frame().NRGBAAt(5+20*i, 5)
+		require.InDelta(t, 127.5, int(got.R), 1)
+		require.Equal(t, uint8(255), got.A)
+		p.Paint(r, granio.NewPos(50, 50), c.Size(), nil)
+		r.Translucency = 1
+		p.Paint(r, granio.Position{}, c.Size(), nil)
+	}
+	require.Equal(t, uint64(800), p.RasterPixels())
+	p.Clear()
+	require.Zero(t, p.RasterPixels())
+}
+
+func TestFrameScaledRasterKeepsBorderAndAlpha(t *testing.T) {
+	const width, height = 514, 274
+	c := scaledFrameCanvas{test.NewCanvas(), 1}
+	p := software.NewFramePainter(c)
+	p.SetOutputSize(width, height)
+	src := image.NewRGBA(image.Rect(-5, 6, 525, 285))
+	for i := 0; i < len(src.Pix); i += 4 {
+		src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = byte(i), byte(i>>5), 201, 255
+	}
+	r := canvas.NewRaster(func(w, h int) image.Image { return src })
+	r.Resize(granio.NewSize(508, 266))
+	area := image.Rect(3, 4, 511, 270)
+	for _, testCase := range []string{"direct", "clip", "translucent"} {
+		p.Clear()
+		expected := image.NewNRGBA(p.Frame().Bounds())
+		copy(expected.Pix, p.Frame().Pix)
+		clip := area
+		if testCase == "clip" {
+			clip = image.Rect(100, 33, 322, 112)
+			p.StartClipping(granio.NewPos(100, 33), granio.NewSize(222, 79))
+		}
+		if testCase == "translucent" {
+			src.SetRGBA(341, 120, color.RGBA{})
+		}
+		p.Paint(r, granio.NewPos(3, 4), c.Size(), nil)
+		scaled := image.NewNRGBA(area)
+		draw.CatmullRom.Scale(scaled, area, src, src.Bounds(), draw.Over, nil)
+		rgba := &image.RGBA{Pix: expected.Pix, Rect: expected.Rect, Stride: expected.Stride}
+		draw.Draw(rgba, clip, scaled, clip.Min, draw.Over)
+		if !bytes.Equal(p.Frame().Pix, expected.Pix) {
+			t.Fatalf("scaled frame differs for %s", testCase)
+		}
+	}
+}
 
 func TestFramePainterClippingScaleAndCaptureOwnership(t *testing.T) {
 	base := test.NewCanvas()

@@ -15,6 +15,7 @@ import (
 	"github.com/Uzer007-admin/granio/v3/internal/build"
 	"github.com/Uzer007-admin/granio/v3/internal/driver"
 	"github.com/Uzer007-admin/granio/v3/internal/driver/common"
+	"github.com/Uzer007-admin/granio/v3/internal/painter/gl"
 	"github.com/Uzer007-admin/granio/v3/theme"
 )
 
@@ -68,7 +69,17 @@ func (c *glCanvas) CaptureWithError() (image.Image, error) {
 				CaptureCanvas(granio.Canvas, func()) (image.Image, error)
 			}); ok {
 				img, err = painter.CaptureCanvas(c, func() {
-					updateGLContext(w)
+					if w.softwareRendering() && !w.visible {
+						// A hidden native window can be wider than the requested
+						// canvas due to title-bar limits. Match GL's offscreen
+						// capture without changing the presentation framebuffer.
+						size := c.Size()
+						p := c.Painter()
+						p.SetFrameBufferScale(c.texScale)
+						p.SetOutputSize(c.PixelCoordinateForPosition(granio.NewPos(size.Width, size.Height)))
+					} else {
+						updateGLContext(w)
+					}
 					c.FreeDirtyTextures()
 					c.paint(c.Size())
 				})
@@ -346,11 +357,14 @@ func (c *glCanvas) overlayChanged() {
 }
 
 func (c *glCanvas) paint(size granio.Size) {
+	c.paintUsing(size, c.Painter())
+}
+
+func (c *glCanvas) paintUsing(size granio.Size, p gl.Painter) {
 	clips := &internal.ClipStack{}
 	if c.Content() == nil {
 		return
 	}
-	p := c.Painter()
 	if w, ok := c.context.(*window); ok && w.visuals.active.Load() {
 		if surface, ok := p.(interface{ SetWindowBackdropTint(color.NRGBA) }); ok {
 			w.visuals.mu.Lock()

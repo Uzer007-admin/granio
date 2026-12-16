@@ -35,6 +35,20 @@ func GetTexture(obj granio.CanvasObject) (TextureType, bool) {
 	return texInfo.texture, true
 }
 
+// TextureStamp identifies an upload, even if the driver reuses the GL name.
+// The zero value means a draw must resolve the texture again.
+type TextureStamp struct{ entry *textureInfo }
+
+// ObjectTextureStamp keeps a retained visible texture alive without reading pixels.
+func ObjectTextureStamp(obj granio.CanvasObject) TextureStamp {
+	entry, _ := objectTextures.Load(obj)
+	if entry == nil || !IsValid(entry.texture) {
+		return TextureStamp{}
+	}
+	entry.setAlive()
+	return TextureStamp{entry}
+}
+
 // RangeExpiredTexturesFor range over the expired textures for the specified canvas.
 //
 // Note: If this is used to free textures, then it should be called inside a current

@@ -13,6 +13,7 @@ import (
 	"github.com/Uzer007-admin/granio/v3/canvas"
 	"github.com/Uzer007-admin/granio/v3/driver"
 	"github.com/Uzer007-admin/granio/v3/driver/desktop"
+	"github.com/Uzer007-admin/granio/v3/internal/painter/software"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,11 +52,28 @@ func TestSoftwareFrameGDIColorOrder(t *testing.T) {
 	frame.SetNRGBA(0, 0, color.NRGBA{R: 255, A: 255})
 	frame.SetNRGBA(1, 0, color.NRGBA{G: 255, A: 255})
 	frame.SetNRGBA(0, 1, color.NRGBA{B: 255, A: 255})
+	frame.SetNRGBA(1, 1, color.NRGBA{R: 12, G: 34, B: 56, A: 255})
+	before := append([]byte(nil), frame.Pix...)
 	require.NoError(t, drawSoftwareFrame(dc, frame))
-	for _, sample := range []struct{ x, y, rgb uintptr }{{0, 0, 0xff}, {1, 0, 0xff00}, {0, 1, 0xff0000}} {
+	require.Equal(t, before, frame.Pix)
+	for _, sample := range []struct{ x, y, rgb uintptr }{{0, 0, 0xff}, {1, 0, 0xff00}, {0, 1, 0xff0000}, {1, 1, 0x38220c}} {
 		rgb, _, _ := softwareGDI32.NewProc("GetPixel").Call(dc, sample.x, sample.y)
 		require.Equal(t, sample.rgb, rgb)
 	}
+}
+
+func TestSoftwareTransferPreservesOddFramesOnFailure(t *testing.T) {
+	pixels := []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	before := append([]byte(nil), pixels...)
+	software.SwapRedBlue(pixels[:12])
+	require.Equal(t, []byte{3, 2, 1, 4, 7, 6, 5, 8, 11, 10, 9, 12, 13, 14, 15, 16}, pixels)
+	software.SwapRedBlue(pixels[:12])
+	frame := &image.NRGBA{Pix: pixels, Stride: 12, Rect: image.Rect(0, 0, 3, 1)}
+	require.Error(t, drawSoftwareFrame(0, frame))
+	require.Equal(t, before, pixels)
+	frame.Stride = 16
+	require.Error(t, drawSoftwareFrame(0, frame))
+	require.Equal(t, before, pixels)
 }
 
 func TestSoftwareNativeWindowCaptureResizeAndVisualFallback(t *testing.T) {

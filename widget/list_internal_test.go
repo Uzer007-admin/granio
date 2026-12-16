@@ -27,7 +27,7 @@ func TestNewList(t *testing.T) {
 			NewLabel("Template Object"),
 		},
 	}
-	template := newListItem(content, nil)
+	template := newListItem(content)
 
 	assert.Equal(t, 1000, list.Length())
 	assert.GreaterOrEqual(t, list.MinSize().Width, template.MinSize().Width)

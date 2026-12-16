@@ -489,15 +489,17 @@ func (g *DataGrid) updateCell(id TableCellID, object granio.CanvasObject) {
 		c.releaseTableCell()
 	}
 	c.id = next
-	c.label.TextStyle.Bold = row.header
+	var value string
 	if row.header {
-		value := ""
 		if id.Col == 0 {
 			value = fmt.Sprintf("%s (%d)", row.group, row.count)
 		}
-		c.label.SetText(value)
 	} else {
-		c.label.SetText(g.source.Value(row.id, column.ID))
+		value = g.source.Value(row.id, column.ID)
+	}
+	if c.label.Text != value || c.label.TextStyle.Bold != row.header {
+		c.label.TextStyle.Bold = row.header
+		c.label.SetText(value)
 	}
 	if g.edit != nil && !row.header && g.edit.cell == c.id {
 		c.editor.Validator = column.Validate

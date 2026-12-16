@@ -10,7 +10,7 @@ func (n *nativeMaterialPipeline) ensureMask(p *painter) bool {
 	if n.es {
 		prefix = "#version 100\nprecision highp float;\n"
 	}
-	program, err := p.createProgram(shaderVertTexturedPassthrough2D, []byte(prefix+materialCoverageShader))
+	program, err := p.programWithStage(texturedStage, []byte(prefix+materialCoverageShader))
 	if err != nil {
 		return false
 	}

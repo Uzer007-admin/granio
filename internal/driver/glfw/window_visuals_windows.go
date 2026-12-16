@@ -295,7 +295,10 @@ func (w *window) clearNativeWindowBackdrop() (uint32, error) {
 
 func (w *window) refreshVisualPolicy() time.Time {
 	// Ordinary windows pay only an atomic load, not a mutex or system query.
-	if !w.visuals.active.Load() || w.viewport == nil || w.closing {
+	if !w.visuals.active.Load() {
+		return w.trimInactivePresentation()
+	}
+	if w.viewport == nil || w.closing {
 		return time.Time{}
 	}
 	now := time.Now()

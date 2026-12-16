@@ -29,9 +29,8 @@ import (
 
 func TestNativeAcrylicFirstFrameAfterDXGIRecovery(t *testing.T) {
 	requireVisualTest(t)
-	if !windowsAcrylicRefreshRequired() || os.Getenv("FYNE_THEME") != "dark" {
-		t.Skip("requires the dark Acrylic workaround on Windows 11 26300.9974")
-	}
+	// First-frame correctness applies both to the .9974 workaround and to
+	// newer revisions where no periodic invalidation should run.
 	setVisualTestTheme(t)
 	bg := createWindowWithResizeCallback("Проверка первого кадра Acrylic — фон")
 	defer bg.Close()
@@ -54,6 +53,9 @@ func TestNativeAcrylicFirstFrameAfterDXGIRecovery(t *testing.T) {
 		return stackVisualWindows(hwnd, background)
 	}
 	runOnMain(func() {
+		if err = disableVisualTestTransition(uintptr(unsafe.Pointer(bg.viewport.GetWin32Window()))); err != nil {
+			return
+		}
 		bg.window.SetPadded(false)
 		bg.window.SetContent(checker)
 		bg.window.Resize(granio.NewSize(360, 290))
@@ -70,15 +72,27 @@ func TestNativeAcrylicFirstFrameAfterDXGIRecovery(t *testing.T) {
 		w.viewport.SetPos(220, 200)
 		w.viewport.SetAttrib(glfw.Floating, glfw.True)
 		hwnd = uintptr(unsafe.Pointer(w.viewport.GetWin32Window()))
-		disabled := int32(1)
-		visualDWM.NewProc("DwmSetWindowAttribute").Call(hwnd, 3, uintptr(unsafe.Pointer(&disabled)), 4)
+		if err = disableVisualTestTransition(hwnd); err != nil {
+			return
+		}
 		w.Show()
 		focusVisualTestWindow(w)
 		err = placeBehind()
 	})
 	require.NoError(t, err)
 	requireComposition(t, w)
-	require.Equal(t, desktop.BackdropDesktopAcrylic, w.VisualStatus().Selected)
+	status := w.VisualStatus()
+	require.Equal(t, desktop.VisualReady, status.Phase)
+	require.Equal(t, desktop.BackdropDesktopAcrylic, status.Selected)
+	require.True(t, status.FirstFrameBeforeShow && status.SurfaceReady)
+	var accent, periodic bool
+	runOnMain(func() {
+		accent = w.presentation.acrylicAccent
+		periodic = w.presentation.acrylicRefresh.requestID != 0
+	})
+	build := w.VisualCapabilities().OSBuild
+	require.Equal(t, accent && build == acrylicBackdropWorkaroundBuild && windowsAcrylicRefreshRequired(), periodic)
+	t.Logf("build=%d theme=%s accent=%t periodic=%t", build, os.Getenv("FYNE_THEME"), accent, periodic)
 
 	// Establish the live response to the checker. A dark fallback would also
 	// have low contrast, but it has a different colour from the sampled source.
@@ -134,7 +148,9 @@ func TestNativeAcrylicFirstFrameAfterDXGIRecovery(t *testing.T) {
 				}
 				// Observe the new frame before a periodic AccentPolicy refresh
 				// can replace its original backdrop.
-				w.presentation.acrylicRefresh.next = time.Now().Add(time.Second)
+				if w.presentation.acrylicRefresh.requestID != 0 {
+					w.presentation.acrylicRefresh.next = time.Now().Add(time.Second)
+				}
 				currentHWND = uintptr(unsafe.Pointer(w.viewport.GetWin32Window()))
 			})
 			require.NotNil(t, recovered)
@@ -242,8 +258,9 @@ func TestNativeAcrylicWithIndependentSource(t *testing.T) {
 		w.viewport.SetPos(220, 200)
 		w.viewport.SetAttrib(glfw.Floating, glfw.True)
 		hwnd = uintptr(unsafe.Pointer(w.viewport.GetWin32Window()))
-		disabled := int32(1)
-		visualDWM.NewProc("DwmSetWindowAttribute").Call(hwnd, 3, uintptr(unsafe.Pointer(&disabled)), 4)
+		if err = disableVisualTestTransition(hwnd); err != nil {
+			return
+		}
 		w.Show()
 		var rect struct{ left, top, right, bottom int32 }
 		visualUser32.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&rect)))
@@ -325,9 +342,7 @@ func TestNativeAcrylicWithIndependentSource(t *testing.T) {
 
 func TestNativeAcrylicRefreshFailure(t *testing.T) {
 	requireVisualTest(t)
-	if !windowsAcrylicRefreshRequired() {
-		t.Skip("requires Windows 11 26300.9974")
-	}
+	setVisualTestTheme(t)
 	var original *windows.LazyProc
 	runOnMain(func() { original = setWindowCompositionAttribute })
 	for _, fallback := range []struct {
@@ -345,16 +360,38 @@ func TestNativeAcrylicRefreshFailure(t *testing.T) {
 			request, err := w.ConfigureVisuals(options)
 			require.NoError(t, err)
 			var active uint64
+			var accent bool
 			runOnMain(func() {
 				w.SetPadded(false)
 				w.SetContent(visualAlphaScene())
 				w.Resize(granio.NewSize(360, 290))
 				w.Show()
 				active = w.presentation.acrylicRefresh.requestID
-				setWindowCompositionAttribute = visualUser32.NewProc("GranioTestMissingAcrylicRefresh")
+				accent = w.presentation.acrylicAccent
 			})
 			requireComposition(t, w)
-			require.Equal(t, request, active)
+			if w.VisualCapabilities().OSBuild != acrylicBackdropWorkaroundBuild {
+				t.Skip("this build uses the system material instead of the Acrylic accent")
+			}
+			require.True(t, accent)
+			periodic := windowsAcrylicRefreshRequired()
+			if periodic {
+				require.Equal(t, request, active)
+			} else {
+				require.Zero(t, active)
+			}
+			var deadline time.Time
+			runOnMain(func() {
+				setWindowCompositionAttribute = visualUser32.NewProc("GranioTestMissingAcrylicRefresh")
+				if !periodic {
+					// Later revisions reapply the material on a policy change.
+					// Verify idle refresh stays disarmed even with a missing API.
+					deadline = w.refreshAcrylicBackdrop(time.Now().Add(time.Second))
+					w.applyWindowVisuals()
+				}
+			})
+			require.True(t, deadline.IsZero())
+			t.Logf("periodic=%t", periodic)
 			require.Eventually(t, func() bool {
 				s := w.VisualStatus()
 				return s.RequestID == request && s.Phase == fallback.phase && s.SurfaceReady && s.FirstFrameBeforeShow &&

@@ -90,6 +90,7 @@ typedef enum {
 	glfnDeleteProgram,
 	glfnGetIntegerv,
 	glfnTexSubImage2D,
+	glfnDeleteShader,
 } glfn;
 
 // TODO: generate this type from fn.go.

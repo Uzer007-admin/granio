@@ -2,6 +2,9 @@
 
 package gl
 
+// updateBuffer replaces the entire store on every upload.
+const needsBufferStorage = false
+
 func (p *painter) updateBuffer(vbo Buffer, points []float32) {
 	p.bindArrayBuffer(vbo)
 	p.logError()

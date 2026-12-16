@@ -50,6 +50,39 @@ func slot(a *painter.GlyphAtlas, q painter.GlyphQuad) image.Rectangle {
 	return image.Rect(int(q.U1*size+0.5), int(q.V1*size+0.5), int(q.U2*size+0.5), int(q.V2*size+0.5))
 }
 
+func TestGlyphAtlasCachedViewTracksClipAndPosition(t *testing.T) {
+	for _, s := range []string{"Тест 0123 e\u0301", strings.Repeat("Long text 12345 • ", 555)} {
+		a := &painter.GlyphAtlas{}
+		tex := &fakeAtlasTexture{}
+		label := canvas.NewText(s, color.White)
+		// Compare geometry against an independent atlas. Slot coordinates
+		// can differ because each view requests a different set of glyphs.
+		for _, test := range []struct{ x, y, scale, edge float32 }{
+			{0, 0, 1, 160}, {0, 29, 1, 160}, {0, -31, 1, 160}, {-47.5, 12, 1, 160},
+			{-47.5, 12, 1, 60}, {-47.5, 12, 1.25, 188}, {0, 0, 1, 160},
+		} {
+			pos := granio.NewPos(test.x, test.y)
+			var other painter.GlyphAtlas
+			expected, ok := other.TextQuads(nil, label, pos, test.scale, 3, test.edge, &fakeAtlasTexture{})
+			require.True(t, ok)
+			for range 2 {
+				q, ok := a.TextQuads(nil, label, pos, test.scale, 3, test.edge, tex)
+				require.True(t, ok)
+				require.Len(t, q, len(expected))
+				for i, v := range q {
+					want := expected[i]
+					if v.X1 != want.X1 || v.Y1 != want.Y1 || v.X2 != want.X2 || v.Y2 != want.Y2 {
+						t.Fatalf("quad %d: %+v, want %+v", i, v, want)
+					}
+				}
+				if len(q) != 0 {
+					q[0].Y1 = -999
+				} // caller owns the returned slice
+			}
+		}
+	}
+}
+
 func TestGlyphAtlas_TextQuadsCachesGlyphs(t *testing.T) {
 	text := canvas.NewText("Hello 12", color.White)
 	var a painter.GlyphAtlas
@@ -90,7 +123,7 @@ func TestGlyphAtlas_TextQuadsSurvivesReset(t *testing.T) {
 			assert.True(t, slices.Contains(tex.live, slot(&a, q)), "%q has a quad sampling %v, which is not live", s, slot(&a, q))
 		}
 	}
-	assert.Equal(t, 1, tex.resizes, "the first overflow grows the atlas, once")
+	assert.Equal(t, 2, tex.resizes, "the atlas grows through 1024 to 2048")
 	assert.Equal(t, painter.AtlasMaxSize, a.Size())
 	assert.Greater(t, tex.flushes, 1, "the glyphs should have overflowed the grown atlas too")
 }
@@ -132,7 +165,7 @@ func TestGlyphAtlas_GrowsBeforeThrashing(t *testing.T) {
 	// before that are uploaded again on the next page, and only then is it warm.
 	page()
 	page()
-	require.Equal(t, 1, tex.resizes, "the page should overflow the initial atlas")
+	require.Equal(t, 2, tex.resizes, "the page grows the atlas to its high-DPI size")
 	flushes, uploads := tex.flushes, tex.uploads
 	page()
 	assert.Equal(t, flushes, tex.flushes, "the grown atlas holds the page")

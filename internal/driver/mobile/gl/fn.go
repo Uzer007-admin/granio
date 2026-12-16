@@ -82,6 +82,7 @@ const (
 	glfnDeleteProgram
 	glfnGetIntegerv
 	glfnTexSubImage2D
+	glfnDeleteShader
 )
 
 func goString(buf []byte) string {

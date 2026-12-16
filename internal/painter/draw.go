@@ -18,6 +18,12 @@ const (
 	ArbitraryPolygonVerticesMaximum = 16
 )
 
+// The filler or dasher sets the padded physical size before drawing.
+// Starting with the logical size allocates a second, unused coverage mask.
+func vectorScanner(dst *image.RGBA) *rasterx.ScannerGV {
+	return rasterx.NewScannerGV(0, 0, dst, dst.Bounds())
+}
+
 // DrawArbitraryPolygon rasterizes the given arbitrary polygon object into an image.
 // The bounds of the output image will be increased by vectorPad to allow for stroke overflow at the edges.
 // The scale function is used to understand how many pixels are required per unit of size.
@@ -30,7 +36,7 @@ func DrawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, vectorPad float32, s
 	numPoints := int(min(ArbitraryPolygonVerticesMaximum, float32(len(vertices))))
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	if numPoints < 3 {
 		return raw
@@ -98,7 +104,7 @@ func DrawArc(arc *canvas.Arc, vectorPad float32, scale func(float32) float32) *i
 	height := int(scale(size.Height + vectorPad*2))
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	centerX := float64(width) / 2
 	centerY := float64(height) / 2
@@ -162,7 +168,7 @@ func DrawBezierCurve(bezierCurve *canvas.BezierCurve, vectorPad float32, scale f
 	}
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(col)
 	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
@@ -196,7 +202,7 @@ func DrawCircle(circle *canvas.Circle, vectorPad float32, scale func(float32) fl
 	stroke := scale(circle.StrokeWidth)
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	if circle.FillColor != nil {
 		filler := rasterx.NewFiller(width, height, scanner)
@@ -228,7 +234,7 @@ func DrawLine(line *canvas.Line, vectorPad float32, scale func(float32) float32)
 	}
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 	dasher := rasterx.NewDasher(width, height, scanner)
 	dasher.SetColor(col)
 	dasher.SetStroke(fixed.Int26_6(float64(stroke)*64), 0, nil, nil, nil, 0, nil, 0)
@@ -269,7 +275,7 @@ func DrawPolygon(polygon *canvas.RegularPolygon, vectorPad float32, scale func(f
 	angle := polygon.Angle
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	if polygon.FillColor != nil {
 		filler := rasterx.NewFiller(width, height, scanner)
@@ -617,7 +623,7 @@ func drawOblong(fill, strokeCol color.Color, strokeWidth, topRightRadius, topLef
 	stroke := scale(strokeWidth)
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(rWidth), int(rHeight), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	scaledPad := scale(vectorPad)
 	p1x, p1y := scaledPad, scaledPad
@@ -719,7 +725,7 @@ func DrawEllipse(ellipse *canvas.Ellipse, vectorPad float32, scale func(float32)
 	stroke := scale(ellipse.StrokeWidth)
 
 	raw := image.NewRGBA(image.Rect(0, 0, width, height))
-	scanner := rasterx.NewScannerGV(int(size.Width), int(size.Height), raw, raw.Bounds())
+	scanner := vectorScanner(raw)
 
 	if ellipse.FillColor != nil {
 		filler := rasterx.NewFiller(width, height, scanner)

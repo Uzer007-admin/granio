@@ -453,6 +453,7 @@ func (w *window) frameSized(_ *glfw.Window, width, height int) {
 }
 
 func (w *window) iconified(_ *glfw.Window, minimized bool) {
+	w.setPresentationMinimized(minimized)
 	if !minimized && !w.closing {
 		w.resumeDeferredVisuals()
 		w.requestPresentationCheck()
@@ -860,6 +861,9 @@ func (w *window) SetRenderMode(mode driver.RenderMode) error {
 		return driver.ErrRenderModeUnavailable
 	}
 	w.renderMode = mode
+	if mode == driver.RenderOpenGL {
+		startOpenGLPreparation()
+	}
 	return nil
 }
 
@@ -902,6 +906,7 @@ func (w *window) create() {
 	desktopGL := initWindowHints()
 	w.selectRenderer()
 	alphaSurface := w.beginVisualCreation()
+	w.selectAutoRenderer(desktopGL)
 	if build.IsWayland {
 		glfw.WindowHintString(glfw.WaylandAppID, granio.CurrentApp().UniqueID())
 	}
@@ -958,7 +963,9 @@ func (w *window) create() {
 				return
 			}
 			w.initPresentation()
-			if build.IsWayland && !w.software {
+			// Granio already paces windowed frames. A second wait in WGL's
+			// GLES swap blocks input on the application thread.
+			if !w.software && (build.IsWayland || runtime.GOOS == goos.Windows && !desktopGL && !w.FullScreen()) {
 				glfw.SwapInterval(0)
 			}
 		})
@@ -975,7 +982,8 @@ func (w *window) create() {
 			return
 		}
 		if !w.retryPresentationWindow(false) {
-			if w.renderMode == driver.RenderAuto || !w.software {
+			// A lightweight window hasn't attempted to initialize GL yet.
+			if !w.software {
 				w.driver.renderFallback = false
 			}
 			break
@@ -1026,7 +1034,7 @@ func (w *window) create() {
 	w.canvas.scale = w.calculatedScale()
 	w.canvas.texScale = w.detectTextureScale()
 	w.updateClientTitleBar()
-	if w.software {
+	if w.software || w.presentationReadyForDamage() {
 		w.framebuffer.X, w.framebuffer.Y = win.GetFramebufferSize()
 	}
 	// update window size now we have scaled detected

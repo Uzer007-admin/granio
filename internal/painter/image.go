@@ -71,12 +71,15 @@ var smoothImageScalers struct {
 	next    int
 }
 
-// ScaleImageSmooth scales the whole source into the destination. Reusing a
+// ScaleImageSmooth scales the whole source into a separate destination. Reusing a
 // scaler of the same dimensions keeps the filter weights and work buffer warm
 // without retaining either image. Limit the size of pooled work buffers.
 func ScaleImageSmooth(dst *image.NRGBA, src image.Image) {
 	d, s := dst.Bounds(), src.Bounds()
 	if d.Empty() || s.Empty() {
+		return
+	}
+	if TryScaleOpaque(dst, src) {
 		return
 	}
 	scaler := draw.Scaler(draw.CatmullRom)

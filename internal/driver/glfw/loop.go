@@ -30,8 +30,7 @@ var (
 
 // Arrange that main.main runs on main thread.
 func init() {
-	runtime.LockOSThread()
-	async.SetMainGoroutine()
+	async.LockMainThread()
 }
 
 // force a function f to run on the main thread
@@ -88,8 +87,8 @@ func (d *gLDriver) drawSingleFrame() {
 			continue
 		}
 
-		if decideRepaint(w.visible, w.frame.ready(), w.canvas.CheckDirtyAndClear) {
-			w.RunWithContext(func() {
+		if decideRepaint(w.canDrawFrame(), w.frame.ready(), w.canvas.CheckDirtyAndClear) {
+			w.runFrame(func() {
 				if w.driver.repaintWindow(w) {
 					refreshed = true
 				}
@@ -264,6 +263,7 @@ func (d *gLDriver) destroyWindow(w *window, index int) {
 		w.setCustomCursor(nil, false)
 		w.releasePresentation()
 		w.viewport.Destroy()
+		w.viewport = nil // discard the dead native handle before any deferred completion
 	}
 	w.destroy(d)
 
@@ -286,8 +286,10 @@ func (*gLDriver) repaintWindow(w *window) bool {
 	}
 	freed = canvas.FreeDirtyTextures() > 0
 
-	updateGLContext(w)
-	canvas.paint(canvas.Size())
+	if !w.paintFrame() {
+		w.lastWalkedTime = time.Now()
+		return freed
+	}
 
 	view := w.viewport
 	visible := w.visible

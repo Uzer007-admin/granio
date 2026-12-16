@@ -152,6 +152,31 @@ func (n *nativeCapture) Read(c granio.Canvas, source uint32) (image.Image, error
 	if width > n.maximum || height > n.maximum {
 		return nil, readback.ErrDimensions
 	}
+	pixels := make([]byte, bytes)
+	if err = n.readInto(width, height, source, pixels); err != nil {
+		return nil, err
+	}
+	return &captureImage{pix: pixels, width: width, height: height, preserveAlpha: n.painter.windowSurface != WindowSurfaceLegacy}, nil
+}
+
+// ReadBackRGBA is used on the current context for an opaque GL drawable
+// without direct presentation support. The caller owns the scratch memory.
+func (p *painter) ReadBackRGBA(width, height int, pixels []byte) error {
+	backend, err := p.captureAPI()
+	if err != nil {
+		return err
+	}
+	n, ok := backend.(*nativeCapture)
+	if !ok {
+		return capabilities.ErrNoContext
+	}
+	if width > n.maximum || height > n.maximum {
+		return readback.ErrDimensions
+	}
+	return n.readInto(width, height, back, pixels)
+}
+
+func (n *nativeCapture) readInto(width, height int, source uint32, pixels []byte) error {
 	if n.desktop {
 		api := n.api.(interface{ ReadBuffer(uint32) })
 		var previous int32
@@ -159,9 +184,5 @@ func (n *nativeCapture) Read(c granio.Canvas, source uint32) (image.Image, error
 		api.ReadBuffer(source)
 		defer api.ReadBuffer(uint32(previous))
 	}
-	pixels := make([]byte, bytes)
-	if err = n.reader.ReadRGBA8(0, 0, width, height, pixels); err != nil {
-		return nil, err
-	}
-	return &captureImage{pix: pixels, width: width, height: height, preserveAlpha: n.painter.windowSurface != WindowSurfaceLegacy}, nil
+	return n.reader.ReadRGBA8(0, 0, width, height, pixels)
 }

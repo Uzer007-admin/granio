@@ -32,13 +32,7 @@ var (
 	graphicsDCompIID      = windows.GUID{Data1: 0xc37ea93a, Data2: 0xe7aa, Data3: 0x450d, Data4: [8]byte{0xb1, 0x6f, 0x97, 0x46, 0xcb, 0x04, 0x07, 0xf3}}
 )
 
-func (p *wglDXGIPresenter) initComposition() error {
-	style, _, _ := windows.NewLazySystemDLL("user32.dll").NewProc("GetWindowLongW").Call(p.hwnd, ^uintptr(19))
-	if style&0x00200000 == 0 {
-		return fmt.Errorf("DirectComposition requires a window created without a redirection bitmap")
-	}
-	c := &wglComposition{}
-	p.composition = c // destroy освобождает и частично созданное дерево.
+func (p *wglDXGIPresenter) initSwapChain(alpha bool) error {
 	var dxgi, adapter, factory *graphicsCOM
 	defer releaseGraphicsCOM(&dxgi)
 	defer releaseGraphicsCOM(&adapter)
@@ -52,8 +46,20 @@ func (p *wglDXGIPresenter) initComposition() error {
 	if err := graphicsResult("DXGI GetParent IDXGIFactory2", adapter.call(6, uintptr(unsafe.Pointer(&graphicsFactory2IID)), uintptr(unsafe.Pointer(&factory)))); err != nil {
 		return err
 	}
+	if !alpha {
+		p.fenceAPI = p.loadFrameFenceAPI(adapter)
+		desc := graphicsCompositionDesc{width: uint32(p.swapWidth), height: uint32(p.swapHeight), format: 28, sampleCount: 1, usage: 0x20, count: 2, effect: 3, alpha: 3}
+		result := factory.call(15, uintptr(unsafe.Pointer(p.device)), p.hwnd, uintptr(unsafe.Pointer(&desc)), 0, 0, uintptr(unsafe.Pointer(&p.swap)))
+		return graphicsResult("CreateSwapChainForHwnd", result)
+	}
+	style, _, _ := windows.NewLazySystemDLL("user32.dll").NewProc("GetWindowLongW").Call(p.hwnd, ^uintptr(19))
+	if style&0x00200000 == 0 {
+		return fmt.Errorf("DirectComposition requires a window created without a redirection bitmap")
+	}
+	c := &wglComposition{}
+	p.composition = c // destroy освобождает и частично созданное дерево.
 	// FLIP_SEQUENTIAL, STRETCH и PREMULTIPLIED обязательны для этого пути.
-	desc := graphicsCompositionDesc{width: 1, height: 1, format: 28, sampleCount: 1, usage: 0x20, count: 2, effect: 3, alpha: 1}
+	desc := graphicsCompositionDesc{width: uint32(p.swapWidth), height: uint32(p.swapHeight), format: 28, sampleCount: 1, usage: 0x20, count: 2, effect: 3, alpha: 1}
 	if err := graphicsResult("CreateSwapChainForComposition", factory.call(24, uintptr(unsafe.Pointer(p.device)), uintptr(unsafe.Pointer(&desc)), 0, uintptr(unsafe.Pointer(&p.swap)))); err != nil {
 		return err
 	}

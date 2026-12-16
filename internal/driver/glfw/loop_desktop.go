@@ -41,6 +41,31 @@ func sampleMonitorFrameRate() int {
 	return maximum
 }
 
+// Never detach a context supplied by the caller or another window.
+func (d *gLDriver) releaseFrameContext() {
+	if win := d.frameContext; win != nil {
+		d.frameContext = nil
+		d.frameContextUsed = false
+		if win.viewport != nil && glfw.GetCurrentContext() == win.viewport {
+			glfw.DetachCurrentContext()
+		}
+	}
+}
+
+// Pointer motion can arrive between ticks, after the last dirty flag was
+// cleared. Keep the binding until a tick goes by without a draw by its owner.
+// The normal idle timeout bounds retention without another timer or wakeup.
+func (d *gLDriver) finishFrameContext() {
+	if d.frameContext == nil {
+		return
+	}
+	if !d.frameContextUsed || !d.frameContext.visible || d.frameContext.closing {
+		d.releaseFrameContext()
+		return
+	}
+	d.frameContextUsed = false
+}
+
 func (d *gLDriver) runLoop() {
 	var nextFrame time.Time
 	var previousInterval time.Duration
@@ -66,6 +91,7 @@ func (d *gLDriver) runLoop() {
 			d.prepareAnimationVisibility()
 			d.animation.TickAnimations()
 			d.drawSingleFrame()
+			d.finishFrameContext()
 			// Keep the cadence anchored instead of accumulating every wake's
 			// scheduling delay. Skip missed periods without burst catch-up.
 			if nextFrame.IsZero() {

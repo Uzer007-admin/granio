@@ -276,6 +276,11 @@ func (w *window) Show() {
 		// show top canvas element
 		if content := w.canvas.Content(); content != nil || w.visuals.active.Load() {
 			w.RunWithContext(func() {
+				// This paint already includes changes made while creating and
+				// showing the window. Preserve any refresh made during Paint.
+				if w.softwareRendering() && !w.visuals.active.Load() {
+					w.canvas.CheckDirtyAndClear()
+				}
 				w.driver.repaintWindow(w)
 			})
 			// Update accessibility tree
@@ -380,6 +385,9 @@ func (w *window) processClosed() {
 // destroy this window and, if it's the last window quit the app
 func (w *window) destroy(d *gLDriver) {
 	cache.CleanCanvas(w.canvas)
+	// Applications may keep a closed Window. Its CPU framebuffer, glyph
+	// runs and GL scratch slices no longer have a drawable to belong to.
+	w.canvas.SetPainter(nil)
 	w.frame.free()
 
 	if w.master {
@@ -1090,6 +1098,8 @@ func (w *window) RunWithContext(f func()) {
 	if w.isClosing() {
 		return
 	}
+	// A nested native callback must not detach the surrounding deferred frame.
+	w.bindFrameContext()
 	restore := w.activateContext()
 	defer restore()
 	f()
@@ -1120,6 +1130,7 @@ func (w *window) doShowAgain() {
 	if !w.prepareVisualFirstFrame() || w.closing {
 		return
 	}
+	w.preparePresentationFirstFrame()
 	view.Show()
 	w.visible = true
 

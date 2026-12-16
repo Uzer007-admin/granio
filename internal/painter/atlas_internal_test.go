@@ -1,6 +1,74 @@
 package painter
 
-import "testing"
+import (
+	"image/color"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Uzer007-admin/granio/v3/canvas"
+	"github.com/stretchr/testify/require"
+)
+
+func TestResolvedRunLimitAndReset(t *testing.T) {
+	var a GlyphAtlas
+	a.BeginFrame()
+	q := make([]GlyphQuad, 64)
+	const distinct = 2400
+	for i := range distinct {
+		key := shapedKey{text: strconv.Itoa(i)}
+		a.keepQuads(key, resolvedRun{quads: q})
+		a.keepQuads(key, resolvedRun{quads: q[:12]})
+		require.Greater(t, a.resolvedBytes, 0)
+		require.LessOrEqual(t, a.resolvedBytes, resolvedBudget)
+	}
+	require.Less(t, len(a.resolved), distinct)
+	ClearFontCache()
+	a.BeginFrame()
+	require.Empty(t, a.resolved)
+	require.Zero(t, a.resolvedBytes)
+}
+
+func TestAtlasShapeBudget(t *testing.T) {
+	var a GlyphAtlas
+	a.BeginFrame()
+	for i := range 60 {
+		text := canvas.NewText(strconv.Itoa(i)+strings.Repeat("x", 1024), color.White)
+		_, ok := a.shape(atlasShapeKey(text, 1))
+		require.True(t, ok)
+		require.LessOrEqual(t, a.shapedBytes, int64(shapedBudget))
+	}
+	require.Less(t, len(a.shaped), 60)
+	before := a.shapedBytes
+	text := canvas.NewText(strings.Repeat("x", 12000), color.White)
+	glyphs, ok := a.shape(atlasShapeKey(text, 1))
+	require.True(t, ok)
+	require.Len(t, glyphs, 12000)
+	require.Nil(t, a.glyphScratch)
+	require.Equal(t, before, a.shapedBytes)
+	ClearFontCache()
+	a.BeginFrame()
+	require.Zero(t, a.shapedBytes)
+}
+
+func TestAtlasReleasesStaleFontsOnFrameBoundary(t *testing.T) {
+	var a GlyphAtlas
+	a.BeginFrame()
+	a.entries = map[glyphKey]glyphEntry{{}: {}}
+	a.shaped = map[shapedKey]shapedEntry{{text: "abc"}: {}}
+	a.packer.size = AtlasMaxSize
+	a.whiteOK = true
+	a.packer.add(5, 6)
+	a.BeginFrame()
+	if !a.whiteOK || len(a.entries) != 1 || len(a.shaped) != 1 {
+		t.Fatal("unchanged fonts should keep the cached glyphs")
+	}
+	ClearFontCache()
+	a.BeginFrame()
+	if a.whiteOK || len(a.entries)+len(a.shaped) != 0 || a.Size() != AtlasMaxSize || a.packer.penX != 0 {
+		t.Fatal("font change should release cached glyphs without resizing the texture")
+	}
+}
 
 // rect is a placed slot, used to check that nothing the packer hands out
 // overlaps anything else it has handed out.

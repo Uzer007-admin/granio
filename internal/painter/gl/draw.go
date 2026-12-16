@@ -3,6 +3,7 @@ package gl
 import (
 	"image/color"
 	"math"
+	"reflect"
 	"sort"
 
 	"github.com/Uzer007-admin/granio/v3"
@@ -74,6 +75,9 @@ const (
 func (p *painter) createBuffer(size int) Buffer {
 	vbo := p.ctx.CreateBuffer()
 	p.logError()
+	if !needsBufferStorage {
+		return vbo
+	}
 	p.bindArrayBuffer(vbo)
 	p.logError()
 	p.ctx.BufferData(arrayBuffer, make([]float32, size), staticDraw)
@@ -100,7 +104,7 @@ func (p *painter) drawBlur(b *canvas.Blur, pos granio.Position, frame granio.Siz
 	// Ensure blurSnap.tex exists at the correct size; reallocate only when dimensions change.
 	if !p.blurSnap.texValid || p.blurSnap.width != bw || p.blurSnap.height != bh {
 		if p.blurSnap.texValid {
-			p.ctx.DeleteTexture(p.blurSnap.tex)
+			p.deleteTexture(p.blurSnap.tex)
 		}
 		// Use ImageScaleSmooth to enable bilinear filtering.
 		// It ensures smooth interpolation between samples even when the blur radius is massive.
@@ -134,8 +138,7 @@ func (p *painter) drawBlur(b *canvas.Blur, pos granio.Position, frame granio.Siz
 		if !p.blurKernel.texValid {
 			p.blurKernel.tex = p.ctx.CreateTexture()
 		}
-		p.ctx.ActiveTexture(texture1)
-		p.ctx.BindTexture(texture2D, p.blurKernel.tex)
+		p.bindTexture(texture1, p.blurKernel.tex)
 		p.ctx.TexParameteri(texture2D, textureMinFilter, textureNearest)
 		p.ctx.TexParameteri(texture2D, textureMagFilter, textureNearest)
 		p.ctx.TexParameteri(texture2D, textureWrapS, clampToEdge)
@@ -148,8 +151,7 @@ func (p *painter) drawBlur(b *canvas.Blur, pos granio.Position, frame granio.Siz
 	// Copy the blur region from the framebuffer directly to the texture on the GPU.
 	// glCopyTexSubImage2D uses GL coordinates (y=0 at bottom), so convert the canvas-top y.
 	fbY := p.fbHeight - int(y) - bh
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, p.blurSnap.tex)
+	p.bindTexture(texture0, p.blurSnap.tex)
 	p.ctx.CopyTexSubImage2D(texture2D, 0, 0, 0, int(x), fbY, bw, bh)
 	p.logError()
 
@@ -159,37 +161,36 @@ func (p *painter) drawBlur(b *canvas.Blur, pos granio.Position, frame granio.Siz
 	points[coordinateSize2DWithTexture-1], points[2*coordinateSize2DWithTexture-1] = points[2*coordinateSize2DWithTexture-1], points[coordinateSize2DWithTexture-1]
 	points[3*coordinateSize2DWithTexture-1], points[4*coordinateSize2DWithTexture-1] = points[4*coordinateSize2DWithTexture-1], points[3*coordinateSize2DWithTexture-1]
 
-	p.useProgram(p.programs.blur.ref)
-	p.updateBuffer(p.programs.blur.buff, points[:])
-	p.UpdateVertexArray(p.programs.blur, attrVertex, coordinateSize2D, coordinateSize2DWithTexture, 0)
-	p.UpdateVertexArray(p.programs.blur, attrVertexTextureCoordinates, coordinateSize2D, coordinateSize2DWithTexture, coordinateSize2D)
+	blur := p.builtin(builtinBlur)
+	p.useProgram(blur.ref)
+	p.updateBuffer(blur.buff, points[:])
+	p.UpdateVertexArray(blur, attrVertex, coordinateSize2D, coordinateSize2DWithTexture, 0)
+	p.UpdateVertexArray(blur, attrVertexTextureCoordinates, coordinateSize2D, coordinateSize2DWithTexture, coordinateSize2D)
 
 	p.blendFunc(one, oneMinusSrcAlpha)
 	p.logError()
 
 	cornerRadius := min(paint.GetMaximumRadius(b.Size()), b.CornerRadius)
-	p.SetUniform1f(p.programs.blur, attrRadiusCorner, roundToPixel(cornerRadius*p.pixScale, 1.0))
-	p.SetUniform2f(p.programs.blur, attrSize, float32(bw), float32(bh))
+	p.SetUniform1f(blur, attrRadiusCorner, roundToPixel(cornerRadius*p.pixScale, 1.0))
+	p.SetUniform2f(blur, attrSize, float32(bw), float32(bh))
 
-	p.SetUniform1f(p.programs.blur, attrRadius, kernelRadius)
-	p.SetUniform1f(p.programs.blur, attrSampleScale, sampleScale)
+	p.SetUniform1f(blur, attrRadius, kernelRadius)
+	p.SetUniform1f(blur, attrSampleScale, sampleScale)
 
 	// Bind kernel texture to unit 1.
-	p.ctx.ActiveTexture(texture1)
-	p.ctx.BindTexture(texture2D, p.blurKernel.tex)
+	p.bindTexture(texture1, p.blurKernel.tex)
 
 	// Bind source texture to unit 0.
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, p.blurSnap.tex)
+	p.bindTexture(texture0, p.blurSnap.tex)
 
 	// Set sampler uniforms.
-	p.SetUniform1i(p.programs.blur, attrTexture, 0)
-	p.SetUniform1i(p.programs.blur, attrTextureKernel, 1)
+	p.SetUniform1i(blur, attrTexture, 0)
+	p.SetUniform1i(blur, attrTextureKernel, 1)
 
 	// Horizontal Blur
 	// Draw horizontal blur over the background. Use gl: one, gl: zero to replace the screen content.
 	p.blendFunc(one, zero)
-	p.SetUniform2f(p.programs.blur, attrDirection, 1.0/float32(bw), 0.0)
+	p.SetUniform2f(blur, attrDirection, 1.0/float32(bw), 0.0)
 
 	p.ctx.DrawArrays(triangleStrip, 0, vertexCountRectangle)
 
@@ -200,21 +201,27 @@ func (p *painter) drawBlur(b *canvas.Blur, pos granio.Position, frame granio.Siz
 	// Draw vertical blur using the horizontally-blurred texture.
 	// Use one, zero since it replaces the exact same rect we just copied from.
 	p.blendFunc(one, zero)
-	p.SetUniform2f(p.programs.blur, attrDirection, 0.0, 1.0/float32(bh))
+	p.SetUniform2f(blur, attrDirection, 0.0, 1.0/float32(bh))
 
 	p.ctx.DrawArrays(triangleStrip, 0, vertexCountRectangle)
 	p.logError()
 }
 
+// The corner buffer is shared. Geometry changes need only one uniform.
+func (p *painter) bindQuad(program programState, x0, y0, x1, y1 float32) {
+	p.bindArrayBuffer(program.buff)
+	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.SetUniform4f(program, "clipBounds", x0, y0, x1, y1)
+}
+
 func (p *painter) drawCircle(circle *canvas.Circle, pos granio.Position, frame granio.Size) {
 	radius := paint.GetMaximumRadius(circle.Size())
-	program := p.programs.roundRectangle
+	program := p.builtin(builtinRoundRectangle)
 
 	// Vertex: BEG
 	points, bounds := p.vecSquareCoords(pos, circle, frame, circle.Shadow)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -297,10 +304,9 @@ func (p *painter) drawBezierCurve(bezierCurve *canvas.BezierCurve, pos granio.Po
 
 	// Vertex: BEG
 	points, bounds := p.vecRectCoords(pos, bezierCurve, frame, 0.0, canvas.Shadow{})
-	program := p.programs.bezierCurve
+	program := p.builtin(builtinBezierCurve)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -361,10 +367,9 @@ func (p *painter) drawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, pos gra
 
 	// Vertex: BEG
 	points, bounds := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
-	program := p.programs.arbitraryPolygon
+	program := p.builtin(builtinArbitraryPolygon)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -487,7 +492,7 @@ func (p *painter) shaderProgram(shader *canvas.Shader) (*shaderState, bool) {
 		return state, state.valid
 	}
 
-	ref, err := p.createProgram(shaderVertPassthrough2D, userShaderFragment(shader))
+	ref, err := p.programWithStage(plainStage, userShaderFragment(shader))
 	if err != nil {
 		granio.LogError("Failed to compile shader "+shader.Name, err)
 		p.shaderPrograms[shader.Name] = &shaderState{} // cache the failure so we do not retry
@@ -547,7 +552,7 @@ func (p *painter) drawShader(shader *canvas.Shader, pos granio.Position, frame g
 // successive texture units, pointing each "sampler2D <name>" uniform at its
 // unit. Units are assigned by sorted name so the mapping is stable across frames.
 func (p *painter) bindShaderTextures(state *shaderState, shader *canvas.Shader) {
-	if len(shader.Textures) == 0 {
+	if len(shader.Textures) == 0 && len(state.samplers) == 0 {
 		return
 	}
 	if state.textures == nil {
@@ -556,28 +561,54 @@ func (p *painter) bindShaderTextures(state *shaderState, shader *canvas.Shader) 
 
 	// Upload any new or replaced images first; uploading binds to texture unit 0,
 	// so it must happen before we assign the per-unit bindings below.
-	names := make([]string, 0, len(shader.Textures))
+	changed := len(shader.Textures) != len(state.samplers)
 	for name, img := range shader.Textures {
-		names = append(names, name)
-		if cached := state.textures[name]; cached == nil || cached.src != img {
-			if cached != nil {
-				p.ctx.DeleteTexture(cached.tex)
-			}
-			state.textures[name] = &shaderTexture{tex: p.imgToTexture(img, canvas.ImageScaleSmooth), src: img}
+		cached := state.textures[name]
+		if cached == nil {
+			changed = true
+			cached = &shaderTexture{tex: noTexture}
+			state.textures[name] = cached
+		} else if cached.comparable && cached.src == img {
+			continue
+		} else if cache.IsValid(cache.TextureType(cached.tex)) {
+			p.deleteTexture(cached.tex)
+		}
+		cached.src, cached.tex = img, noTexture
+		cached.comparable = img == nil || reflect.ValueOf(img).Comparable()
+		if img != nil {
+			cached.tex = p.imgToTexture(img, canvas.ImageScaleSmooth)
 		}
 	}
-	sort.Strings(names)
-
-	for i, name := range names {
-		p.ctx.ActiveTexture(texture0 + uint32(i))
-		p.ctx.BindTexture(texture2D, state.textures[name].tex)
+	if changed {
+		// Sampler order is stable across animations. Drop removed textures
+		// even when the last sampler disappeared or the map kept its size.
+		for _, name := range state.samplers {
+			if _, keep := shader.Textures[name]; keep {
+				continue
+			}
+			if tex := state.textures[name].tex; cache.IsValid(cache.TextureType(tex)) {
+				p.deleteTexture(tex)
+			}
+			delete(state.textures, name)
+		}
+		clear(state.samplers)
+		state.samplers = state.samplers[:0]
+		for name := range shader.Textures {
+			state.samplers = append(state.samplers, name)
+		}
+		sort.Strings(state.samplers)
+	}
+	for i, name := range state.samplers {
+		p.bindTexture(texture0+uint32(i), state.textures[name].tex)
 		p.SetUniform1i(state.program, name, int32(i))
 	}
-	p.ctx.ActiveTexture(texture0) // restore the default unit for later draws
+	p.activeTexture(texture0) // restore the default unit for later draws
 }
 
 func (p *painter) drawRaster(img *canvas.Raster, pos granio.Position, frame granio.Size) {
-	p.drawTextureWithDetails(img, p.newGlRasterTexture, pos, img.Size(), frame, canvas.ImageFillStretch, float32(img.Alpha()), 0)
+	if texture := p.rasterTexture(img); !sameTexture(texture, noTexture) {
+		p.drawTextureRegion(texture, pos, img.Size(), frame, canvas.ImageFillStretch, float32(img.Alpha()), 0, 0, 0)
+	}
 }
 
 func (p *painter) drawRectangle(rect *canvas.Rectangle, pos granio.Position, frame granio.Size) {
@@ -597,16 +628,21 @@ func (p *painter) drawOblong(obj granio.CanvasObject, fill, stroke color.Color, 
 	roundedCorners := topRightRadius != 0 || topLeftRadius != 0 || bottomRightRadius != 0 || bottomLeftRadius != 0
 	var program programState
 	if roundedCorners {
-		program = p.programs.roundRectangle
+		program = p.builtin(builtinRoundRectangle)
 	} else {
-		program = p.programs.rectangle
+		program = p.builtin(builtinRectangle)
 	}
 
 	// Vertex: BEG
 	points, bounds := p.vecRectCoords(pos, obj, frame, aspect, shadow)
-	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	// A separator outside the text can be submitted without splitting the
+	// glyph batch. Preserve painter order whenever their pixels may touch.
+	if len(p.glyphPending) != 0 && p.glyphBounds.separate(points) {
+		p.bindProgram(program.ref)
+	} else {
+		p.useProgram(program.ref)
+	}
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -690,10 +726,9 @@ func (p *painter) drawPolygon(polygon *canvas.RegularPolygon, pos granio.Positio
 
 	// Vertex: BEG
 	points, bounds := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
-	program := p.programs.polygon
+	program := p.builtin(builtinPolygon)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -747,10 +782,9 @@ func (p *painter) drawArc(arc *canvas.Arc, pos granio.Position, frame granio.Siz
 
 	// Vertex: BEG
 	points, bounds := p.vecRectCoords(pos, arc, frame, 0.0, canvas.Shadow{})
-	program := p.programs.arc
+	program := p.builtin(builtinArc)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -806,7 +840,7 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos granio.Position, fram
 	size := ellipse.Size()
 	radiusX := size.Width / 2
 	radiusY := size.Height / 2
-	program := p.programs.ellipse
+	program := p.builtin(builtinEllipse)
 
 	// when rotated, the ellipse needs more space
 	// add half the difference between width and height as padding
@@ -823,8 +857,7 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos granio.Position, fram
 	// Vertex: BEG
 	points, bounds := p.vecRectCoordsWithPad(pos, ellipse, frame, -xPad, -yPad, ellipse.Shadow)
 	p.useProgram(program.ref)
-	p.updateBuffer(program.buff, points[:])
-	p.UpdateVertexArray(program, attrVertex, coordinateSize2D, coordinateSize2D, 0)
+	p.bindQuad(program, points[0], points[1], points[6], points[7])
 
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
 	p.logError()
@@ -887,18 +920,7 @@ func (p *painter) drawText(text *canvas.Text, pos granio.Position, frame granio.
 		return
 	}
 
-	size := text.MinSize()
-	containerSize := text.Size()
-	switch text.Alignment {
-	case granio.TextAlignTrailing:
-		pos = granio.NewPos(pos.X+containerSize.Width-size.Width, pos.Y)
-	case granio.TextAlignCenter:
-		pos = granio.NewPos(pos.X+(containerSize.Width-size.Width)/2, pos.Y)
-	}
-
-	if containerSize.Height > size.Height {
-		pos = granio.NewPos(pos.X, pos.Y+(containerSize.Height-size.Height)/2)
-	}
+	pos, size := textOrigin(text, pos)
 
 	// text size is sensitive to position on screen
 	size.Width = roundToPixel(size.Width, p.pixScale)
@@ -941,6 +963,20 @@ func (p *painter) drawText(text *canvas.Text, pos granio.Position, frame granio.
 	}
 }
 
+func textOrigin(text *canvas.Text, pos granio.Position) (granio.Position, granio.Size) {
+	size, container := text.MinSize(), text.Size()
+	switch text.Alignment {
+	case granio.TextAlignTrailing:
+		pos.X = pos.X + container.Width - size.Width
+	case granio.TextAlignCenter:
+		pos.X += (container.Width - size.Width) / 2
+	}
+	if container.Height > size.Height {
+		pos.Y += (container.Height - size.Height) / 2
+	}
+	return pos, size
+}
+
 func visibleTextPixels(pos granio.Position, size, frame granio.Size, clip *internal.ClipItem, scale float32) (offset, width int) {
 	clipPos := granio.Position{}
 	clipSize := frame
@@ -962,29 +998,27 @@ func visibleTextPixels(pos granio.Position, size, frame granio.Size, clip *inter
 func (p *painter) drawTextureRegion(texture Texture, pos granio.Position, size, frame granio.Size, fill canvas.ImageFill, alpha, aspect, cornerRadius, pad float32) {
 	points, insets, inner := p.rectCoords(size, pos, frame, fill, aspect, pad)
 
-	p.useProgram(p.programs.simple.ref)
-	p.updateBuffer(p.programs.simple.buff, points[:])
-	p.UpdateVertexArray(p.programs.simple, attrVertex, coordinateSize2D, coordinateSize2DWithTexture, 0)
-	p.UpdateVertexArray(p.programs.simple, attrVertexTextureCoordinates, coordinateSize2D, coordinateSize2DWithTexture, coordinateSize2D)
+	simple := p.builtin(builtinSimple)
+	p.useProgram(simple.ref)
+	p.bindQuad(simple, points[0], points[5], points[8], points[1])
 
 	// Set corner radius and texture size in pixels
 	if cornerRadius != 0 {
 		cornerRadius = min(paint.GetMaximumRadius(size), cornerRadius) * p.pixScale
 	}
-	p.SetUniform1f(p.programs.simple, attrRadiusCorner, cornerRadius)
-	p.SetUniform2f(p.programs.simple, attrSize, inner.Width*p.pixScale, inner.Height*p.pixScale)
-	p.SetUniform4f(p.programs.simple, attrInset, insets[0], insets[1], insets[2], insets[3]) // texture coordinate insets (minX, minY, maxX, maxY)
+	p.SetUniform1f(simple, attrRadiusCorner, cornerRadius)
+	p.SetUniform2f(simple, attrSize, inner.Width*p.pixScale, inner.Height*p.pixScale)
+	p.SetUniform4f(simple, attrInset, insets[0], insets[1], insets[2], insets[3]) // texture coordinate insets (minX, minY, maxX, maxY)
 
-	p.SetUniform1f(p.programs.simple, attrAlpha, alpha)
+	p.SetUniform1f(simple, attrAlpha, alpha)
 
 	p.blendFunc(one, oneMinusSrcAlpha)
 	p.logError()
 
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, texture)
+	p.bindTexture(texture0, texture)
 	p.logError()
 
-	p.ctx.DrawArrays(triangleStrip, 0, vertexCountRectangle)
+	p.ctx.DrawArrays(triangleStrip, vertexCountRectangle, vertexCountRectangle)
 	p.logError()
 }
 

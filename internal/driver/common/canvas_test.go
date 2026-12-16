@@ -440,3 +440,39 @@ func BenchmarkRefresh(b *testing.B) {
 		})
 	}
 }
+
+// Include the outer canvas padding only when settling a changed root.
+type measuredCanvas struct {
+	granio.Canvas
+	measurements int
+	size         granio.Size
+}
+
+func (c *measuredCanvas) Size() granio.Size       { return c.size }
+func (c *measuredCanvas) Resize(size granio.Size) { c.size = size }
+func (c *measuredCanvas) MinSize() granio.Size {
+	c.measurements++
+	return c.Content().MinSize().Add(granio.NewSize(8, 8))
+}
+
+func TestEnsureMinSizeDuringMotion(t *testing.T) {
+	test.NewTempApp(t)
+	root := canvas.NewRectangle(color.White)
+	root.SetMinSize(granio.NewSize(20, 10))
+	content := container.NewWithoutLayout(root)
+	win := test.NewWindow(content)
+	defer win.Close()
+	impl := &measuredCanvas{Canvas: win.Canvas()}
+	c := &Canvas{}
+	c.Initialize(impl, nil)
+	c.SetContentTreeAndFocusMgr(content)
+	assert.True(t, c.EnsureMinSize())
+	assert.Equal(t, granio.NewSize(28, 18), impl.Size())
+	root.Move(granio.NewPos(3, 5))
+	assert.False(t, c.EnsureMinSize())
+	assert.Equal(t, 1, impl.measurements)
+	root.SetMinSize(granio.NewSize(50, 30))
+	assert.True(t, c.EnsureMinSize())
+	assert.Equal(t, 2, impl.measurements)
+	assert.Equal(t, granio.NewSize(58, 38), impl.Size())
+}

@@ -76,6 +76,9 @@ uintptr_t processFn(struct fnargs* args, char* parg) {
 	case glfnDeleteProgram:
 		glDeleteProgram((GLuint)args->a0);
 		break;
+	case glfnDeleteShader:
+		glDeleteShader((GLuint)args->a0);
+		break;
 	case glfnDisable:
 		glDisable((GLenum)args->a0);
 		break;

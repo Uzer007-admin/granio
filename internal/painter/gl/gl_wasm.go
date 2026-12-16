@@ -68,13 +68,14 @@ var (
 const glyphAtlasSupported = true
 
 func (p *painter) Init() {
+	p.resetAtlas()
 	p.bindings.reset()
 	p.ctx = &xjsContext{}
 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
 	gl.Disable(gl.DEPTH_TEST)
 	gl.Enable(gl.BLEND)
 	p.logError()
-	p.programs = p.compilePrograms()
+	p.programs = &programs{}
 }
 
 type xjsContext struct{ premultiplied bool }
@@ -158,6 +159,10 @@ func (c *xjsContext) DeleteBuffer(buffer Buffer) {
 
 func (c *xjsContext) DeleteProgram(program Program) {
 	gl.DeleteProgram(gl.Program(program))
+}
+
+func (c *xjsContext) DeleteShader(shader Shader) {
+	gl.DeleteShader(gl.Shader(shader))
 }
 
 func (c *xjsContext) DeleteTexture(texture Texture) {

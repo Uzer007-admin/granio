@@ -47,6 +47,22 @@ func trailingBoldErrorSegment() *TextSegment {
 	}}
 }
 
+func TestRichTextSingleRunMatchesRowBuilder(t *testing.T) {
+	r := NewRichTextWithText("")
+	for _, value := range []string{"", "Latin", "Кириллица 😀", "a\nb", "again", "x\xffy"} {
+		s := r.Segments[0].(*TextSegment)
+		s.Text = value
+		r.updateRowBounds()
+		b := newRowBoundsBuilder(r)
+		b.walk(r.Segments, 0)
+		assert.Equal(t, b.bounds, r.rowBounds)
+		r.Refresh()
+		if !strings.ContainsRune(value, '\n') {
+			assert.Equal(t, string([]rune(value)), richTextRenderTexts(r)[0].Text)
+		}
+	}
+}
+
 func TestRichText_Hyperlink_Endline(t *testing.T) {
 	u, _ := url.Parse("https://github.com/fyne-io/fyne")
 	r := NewRichText(

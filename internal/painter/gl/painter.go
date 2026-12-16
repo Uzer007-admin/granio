@@ -46,9 +46,13 @@ func NewPainter(c granio.Canvas, ctx driver.WithContext) Painter {
 }
 
 type painter struct {
+	bindContext         func() // deferred WGL binding, scoped to a regular opaque frame
 	atlas               paint.GlyphAtlas
 	atlasTex            Texture
 	atlasTexValid       bool // whether atlasTex has been allocated
+	atlasFormat         uint32
+	atlasAlignment      int
+	atlasMask           []byte
 	bindings            drawBindings
 	blurKernel          blurKernel // cached 1D kernel texture on GPU
 	blurSnap            blurSnap   // cached texture for GPU-side blur snapshot
@@ -58,7 +62,11 @@ type painter struct {
 	contextProvider     driver.WithContext
 	ctx                 context
 	fbHeight            int       // current framebuffer height in pixels
-	glyphPending        []float32 // queued batch vertices, glyphVertexFloats each
+	glyphPending        []float32 // either quad instances or individual vertices
+	glyphUploaded       int       // unchanged prefix of the glyph VBO, in floats
+	glyphBounds         quadBounds
+	initInstances       func()
+	drawInstances       func(int)
 	linePending         []float32 // queued line vertices, lineVertexFloats each
 	scissorBox          [4]int32
 	scissorKnown        bool
@@ -69,7 +77,9 @@ type painter struct {
 	materialGeneration  uint64
 	pixScale            float32 // pre-calculate scale*texScale for each draw
 	programs            *programs
-	quadScratch         []paint.GlyphQuad       // one string's glyph quads, reused
+	quadScratch         []paint.GlyphQuad // one string's glyph quads, reused
+	rasters             map[*canvas.Raster]rasterStorage
+	rasterUpload        textureUpload
 	shaderPrograms      map[string]*shaderState // lazily compiled programs for user shaders, keyed by Shader.Name
 	stats               drawStats               // FYNE_GL_DEBUG counters
 	texScale            float32
@@ -82,7 +92,12 @@ type painter struct {
 var _ Painter = (*painter)(nil)
 
 func (p *painter) Clear() {
+	p.clearFrame(image.Rectangle{})
+}
+
+func (p *painter) clearFrame(region image.Rectangle) {
 	p.bindings.reset()
+	p.atlasAlignment = 0 // capture and native callbacks may change UNPACK_ALIGNMENT
 	if p.scissorEnabled {
 		p.ctx.Disable(scissorTest)
 		p.scissorEnabled = false
@@ -97,6 +112,10 @@ func (p *painter) Clear() {
 	// Anything still queued belongs to a frame that is about to be wiped.
 	p.glyphPending = p.glyphPending[:0]
 	p.linePending = p.linePending[:0]
+	p.atlas.BeginFrame()
+	if !region.Empty() {
+		p.scissorRect(region)
+	}
 	r, g, b, a := p.windowClearColor()
 	p.ctx.ClearColor(r, g, b, a)
 	p.ctx.Clear(bitColorBuffer | bitDepthBuffer)
@@ -113,6 +132,12 @@ func (p *painter) Free(obj granio.CanvasObject) {
 	if text, ok := obj.(*canvas.Text); ok {
 		p.freeClippedTextTexture(text)
 	}
+	if r, ok := obj.(*canvas.Raster); ok {
+		delete(p.rasters, r)
+		if p.rasterUpload.owner == r || len(p.rasters) == 0 {
+			p.rasterUpload.release()
+		}
+	}
 	p.freeTexture(obj)
 }
 
@@ -125,16 +150,7 @@ func (p *painter) Paint(obj granio.CanvasObject, pos granio.Position, frame gran
 		return
 	}
 
-	size := obj.Size()
-	var clipPos granio.Position
-	var clipSize granio.Size
-	if clip != nil {
-		clipPos, clipSize = clip.Rect()
-	} else {
-		clipSize = frame
-	}
-	if pos.Y > clipPos.Y+clipSize.Height || pos.Y+size.Height < clipPos.Y ||
-		pos.X > clipPos.X+clipSize.Width || pos.X+size.Width < clipPos.X {
+	if !inPaintClip(pos, obj.Size(), frame, clip) {
 		return
 	}
 
@@ -146,6 +162,18 @@ func (p *painter) Paint(obj granio.CanvasObject, pos granio.Position, frame gran
 	p.drawObject(obj, pos, frame, clip)
 	// A batch flushed while drawing obj carried earlier objects, not obj.
 	p.countDraws(obj, p.stats.draws-draws-(p.stats.batches-batches))
+}
+
+func inPaintClip(pos granio.Position, size, frame granio.Size, clip *internal.ClipItem) bool {
+	var clipPos granio.Position
+	var clipSize granio.Size
+	if clip != nil {
+		clipPos, clipSize = clip.Rect()
+	} else {
+		clipSize = frame
+	}
+	return pos.Y <= clipPos.Y+clipSize.Height && pos.Y+size.Height >= clipPos.Y &&
+		pos.X <= clipPos.X+clipSize.Width && pos.X+size.Width >= clipPos.X
 }
 
 func (p *painter) SetFrameBufferScale(scale float32) {
@@ -230,6 +258,14 @@ func (p *painter) StartClipping(pos granio.Position, size granio.Size) {
 	// Round the edges together with the intersected parent clip. At fractional
 	// scales the rounded origin plus a rounded length can add an extra pixel.
 	box := [4]int32{x0, int32(height) - y1, max(0, x1-x0), max(0, y1-y0)}
+	p.setScissor(box)
+}
+
+func (p *painter) scissorRect(region image.Rectangle) {
+	p.setScissor([4]int32{int32(region.Min.X), int32(p.fbHeight - region.Max.Y), int32(region.Dx()), int32(region.Dy())})
+}
+
+func (p *painter) setScissor(box [4]int32) {
 	if p.scissorEnabled && p.scissorKnown && box == p.scissorBox {
 		return
 	}
@@ -261,75 +297,96 @@ func (p *painter) UpdateVertexArray(pState programState, name string, size, stri
 	p.logError()
 }
 
-func (p *painter) compilePrograms() *programs {
-	return &programs{
-		arbitraryPolygon: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragArbitraryPolygon),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		arc: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragArc),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		bezierCurve: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragBezierCurve),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		blur: programState{
-			ref:        p.mustCreateProgram(shaderVertTexturedPassthrough2D, shaderFragBlur),
-			buff:       p.createBuffer(coordinatesSizeRectangleWithTexture),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		ellipse: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragEllipse),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		glyph: programState{
-			ref:        p.mustCreateProgram(shaderVertGlyph, shaderFragGlyph),
-			buff:       p.createBuffer(6 * glyphVertexFloats),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		line: programState{
-			ref:        p.mustCreateProgram(shaderVertLine, shaderFragLine),
-			buff:       p.createBuffer(coordinatesSizeLine),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		polygon: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragPolygon),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		rectangle: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragRectangle),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		roundRectangle: programState{
-			ref:        p.mustCreateProgram(shaderVertPassthrough2D, shaderFragRoundRectangle),
-			buff:       p.createBuffer(coordinatesSizeRectangle),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
-		simple: programState{
-			ref:        p.mustCreateProgram(shaderVertTexturedPassthrough2D, shaderFragSimple),
-			buff:       p.createBuffer(coordinatesSizeRectangleWithTexture),
-			uniforms:   make(map[string]*uniformState),
-			attributes: make(map[string]Attribute),
-		},
+// A UI often needs only text, rounded rectangles and images. Link each
+// built-in program on its first draw, sharing vertex stages in this context.
+// A non-nil uniform map marks a linked program even for WebGL, where handles
+// are not necessarily comparable.
+type builtinID uint8
+
+const (
+	builtinArbitraryPolygon builtinID = iota
+	builtinArc
+	builtinBezierCurve
+	builtinBlur
+	builtinEllipse
+	builtinGlyph
+	builtinLine
+	builtinPolygon
+	builtinRectangle
+	builtinRoundRectangle
+	builtinSimple
+)
+
+const (
+	plainStage = iota
+	texturedStage
+	glyphStage
+	lineStage
+	quadStage
+)
+
+var vertexSources = [...][]byte{shaderVertPassthrough2D, shaderVertTexturedPassthrough2D, shaderVertGlyph, shaderVertLine, shaderVertQuad}
+var builtinPrograms = [...]struct {
+	stage    int
+	fragment []byte
+	size     int
+}{
+	builtinArbitraryPolygon: {quadStage, shaderFragArbitraryPolygon, coordinatesSizeRectangle},
+	builtinArc:              {quadStage, shaderFragArc, coordinatesSizeRectangle},
+	builtinBezierCurve:      {quadStage, shaderFragBezierCurve, coordinatesSizeRectangle},
+	builtinBlur:             {texturedStage, shaderFragBlur, coordinatesSizeRectangleWithTexture},
+	builtinEllipse:          {quadStage, shaderFragEllipse, coordinatesSizeRectangle},
+	builtinGlyph:            {glyphStage, shaderFragGlyph, 6 * glyphVertexFloats},
+	builtinLine:             {lineStage, shaderFragLine, coordinatesSizeLine},
+	builtinPolygon:          {quadStage, shaderFragPolygon, coordinatesSizeRectangle},
+	builtinRectangle:        {quadStage, shaderFragRectangle, coordinatesSizeRectangle},
+	builtinRoundRectangle:   {quadStage, shaderFragRoundRectangle, coordinatesSizeRectangle},
+	builtinSimple:           {quadStage, shaderFragSimple, coordinatesSizeRectangleWithTexture},
+}
+
+func (p *painter) builtin(id builtinID) programState {
+	state := &p.programs.linked[id]
+	if state.uniforms != nil {
+		return *state
 	}
+	spec := &builtinPrograms[id]
+	ref, err := p.programWithStage(spec.stage, spec.fragment)
+	if err != nil {
+		panic(err)
+	}
+	var buffer Buffer
+	if spec.stage == quadStage {
+		if !p.programs.quadReady {
+			// Share immutable corners within the context. Preserve the
+			// original triangle diagonal and winding of both layouts.
+			p.programs.quad = p.ctx.CreateBuffer()
+			p.bindArrayBuffer(p.programs.quad)
+			p.ctx.BufferData(arrayBuffer, []float32{
+				0, 0, 1, 0, 0, 1, 1, 1, // vector shapes
+				0, 1, 0, 0, 1, 1, 1, 0, // textured images
+			}, staticDraw)
+			p.programs.quadReady = true
+		}
+		buffer = p.programs.quad
+	} else {
+		buffer = p.createBuffer(spec.size)
+	}
+	*state = programState{ref: ref, buff: buffer, uniforms: make(map[string]*uniformState), attributes: make(map[string]Attribute)}
+	return *state
+}
+
+// Built-ins, material masks and user programs can share the same vertex
+// stage. A fragment compilation error must leave the shared stage usable.
+func (p *painter) programWithStage(stage int, fragment []byte) (Program, error) {
+	vertex := &p.programs.vertices[stage]
+	if !vertex.compiled {
+		shader, err := p.compileShader(string(vertexSources[stage]), vertexShader)
+		if err != nil {
+			return noProgram, err
+		}
+		vertex.ref, vertex.compiled = shader, true
+	}
+	return p.linkProgram(vertex.ref, fragment)
 }
 
 func (p *painter) compileShader(source string, shaderType uint32) (Shader, error) {
@@ -342,6 +399,7 @@ func (p *painter) compileShader(source string, shaderType uint32) (Shader, error
 
 	info := p.ctx.GetShaderInfoLog(shader)
 	if p.ctx.GetShaderi(shader, compileStatus) == glFalse {
+		p.ctx.DeleteShader(shader)
 		return noShader, fmt.Errorf("failed to compile OpenGL shader:\n%s\n>>> SHADER SOURCE\n%s\n<<< SHADER SOURCE", info, source)
 	}
 
@@ -360,11 +418,18 @@ func (p *painter) createProgram(vertexSrc, fragmentSrc []byte) (Program, error) 
 	if err != nil {
 		return noProgram, err
 	}
+	defer p.ctx.DeleteShader(vertShader)
+	return p.linkProgram(vertShader, fragmentSrc)
+}
+
+func (p *painter) linkProgram(vertShader Shader, fragmentSrc []byte) (Program, error) {
 	fragShader, err := p.compileShader(string(fragmentSrc), fragmentShader)
 	if err != nil {
 		return noProgram, err
 	}
 
+	// GL retains attached shaders while a linked program needs them.
+	defer p.ctx.DeleteShader(fragShader)
 	prog := p.ctx.CreateProgram()
 	p.ctx.AttachShader(prog, vertShader)
 	p.ctx.AttachShader(prog, fragShader)
@@ -372,6 +437,7 @@ func (p *painter) createProgram(vertexSrc, fragmentSrc []byte) (Program, error) 
 
 	info := p.ctx.GetProgramInfoLog(prog)
 	if p.ctx.GetProgrami(prog, linkStatus) == glFalse {
+		p.ctx.DeleteProgram(prog)
 		return noProgram, fmt.Errorf("failed to link OpenGL program:\n%s", info)
 	}
 
@@ -382,6 +448,7 @@ func (p *painter) createProgram(vertexSrc, fragmentSrc []byte) (Program, error) 
 	}
 
 	if glErr := p.ctx.GetError(); glErr != 0 {
+		p.ctx.DeleteProgram(prog)
 		return noProgram, fmt.Errorf("failed to link OpenGL program; error code: %x", glErr)
 	}
 
@@ -414,15 +481,6 @@ func (p *painter) logError() {
 	logGLError(p.ctx.GetError)
 }
 
-func (p *painter) mustCreateProgram(vertexSrc, fragmentSrc []byte) Program {
-	prog, err := p.createProgram(vertexSrc, fragmentSrc)
-	if err != nil {
-		panic(err)
-	}
-
-	return prog
-}
-
 type blurKernel struct {
 	radius   float32
 	tex      Texture
@@ -444,17 +502,13 @@ type programState struct {
 }
 
 type programs struct {
-	arbitraryPolygon programState
-	arc              programState
-	bezierCurve      programState
-	blur             programState
-	ellipse          programState
-	glyph            programState
-	line             programState
-	polygon          programState
-	rectangle        programState
-	roundRectangle   programState
-	simple           programState
+	quad      Buffer
+	quadReady bool
+	vertices  [len(vertexSources)]struct {
+		ref      Shader
+		compiled bool
+	}
+	linked [len(builtinPrograms)]programState
 }
 
 // shaderState caches a user shader's compiled program and uploaded textures.
@@ -464,13 +518,15 @@ type shaderState struct {
 	program  programState
 	valid    bool
 	textures map[string]*shaderTexture // uploaded textures, keyed by uniform name
+	samplers []string                  // sorted names of the live textures
 }
 
 // shaderTexture is a GPU texture uploaded for a shader, remembering the source
 // image so we only re-upload when it is replaced.
 type shaderTexture struct {
-	tex Texture
-	src image.Image
+	tex        Texture
+	src        image.Image
+	comparable bool // value-backed images may contain slices
 }
 
 type uniformState struct {

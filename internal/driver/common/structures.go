@@ -49,8 +49,10 @@ func (q *deduplicatedObjectQueue) drain(consume func(granio.CanvasObject)) uint6
 	}
 	q.mu.Unlock()
 
-	for _, object := range batch {
-		consume(object)
+	if consume != nil {
+		for _, object := range batch {
+			consume(object)
+		}
 	}
 	if cap(batch) <= retainedRefreshObjects {
 		clear(batch)

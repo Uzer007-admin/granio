@@ -9,6 +9,9 @@ type drawBindings struct {
 	haveProgram   bool
 	haveBuffer    bool
 	haveBlend     bool
+	activeUnit    uint32
+	textures      [2]Texture
+	bound         [2]bool
 	vertexFormats map[Attribute]vertexFormat
 }
 
@@ -19,7 +22,35 @@ type vertexFormat struct {
 
 func (s *drawBindings) reset() {
 	s.haveProgram, s.haveBuffer, s.haveBlend = false, false, false
+	s.resetTextures()
 	clear(s.vertexFormats)
+}
+
+func (s *drawBindings) resetTextures() {
+	s.activeUnit = 0 // GL_TEXTURE0 and subsequent units are non-zero enums.
+	s.bound = [2]bool{}
+	s.textures = [2]Texture{}
+}
+
+func (p *painter) activeTexture(unit uint32) {
+	if p.bindings.activeUnit != unit {
+		p.ctx.ActiveTexture(unit)
+		p.bindings.activeUnit = unit
+	}
+}
+
+// Uploads and framebuffer copies require the right active unit even when
+// its binding has not changed. Only the two common units need storage.
+func (p *painter) bindTexture(unit uint32, tex Texture) {
+	p.activeTexture(unit)
+	s := &p.bindings
+	if i := unit - texture0; i < uint32(len(s.textures)) {
+		if s.bound[i] && sameTexture(s.textures[i], tex) {
+			return
+		}
+		s.textures[i], s.bound[i] = tex, true
+	}
+	p.ctx.BindTexture(texture2D, tex)
 }
 
 func (p *painter) bindProgram(program Program) {

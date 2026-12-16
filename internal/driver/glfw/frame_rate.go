@@ -44,7 +44,7 @@ func (d *gLDriver) hasFrameWork() bool {
 	}
 	for _, win := range d.windows {
 		w := win.(*window)
-		if !w.closing && w.visible && w.frame.ready() && w.canvas.HasDirty() {
+		if !w.closing && w.canDrawFrame() && w.frame.ready() && w.canvas.HasDirty() {
 			return true
 		}
 	}

@@ -55,7 +55,7 @@ func paintObject(c granio.Canvas, obj granio.CanvasObject, pos granio.Position, 
 	case *canvas.Image:
 		drawImage(c, o, pos, base, clip)
 	case *canvas.Text:
-		drawText(c, o, pos, base, clip, nil)
+		drawText(c, o, pos, base, clip)
 	case gradient:
 		drawGradient(c, o, pos, base, clip)
 	case *canvas.Circle:

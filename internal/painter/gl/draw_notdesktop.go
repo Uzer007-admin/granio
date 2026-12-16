@@ -2,6 +2,9 @@
 
 package gl
 
+// BufferSubData requires preallocated storage.
+const needsBufferStorage = true
+
 func (p *painter) updateBuffer(vbo Buffer, points []float32) {
 	p.bindArrayBuffer(vbo)
 	p.logError()

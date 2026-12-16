@@ -93,7 +93,6 @@ func (c *Canvas) EnsureMinSize() bool {
 	}
 	windowNeedsMinSizeUpdate := false
 	csize := c.impl.Size()
-	minSize := c.impl.MinSize()
 
 	var parentNeedingUpdate *RenderCacheNode
 
@@ -146,11 +145,16 @@ func (c *Canvas) EnsureMinSize() bool {
 	}
 	c.WalkTrees(setup, ensureMinSize)
 
-	shouldResize := windowNeedsMinSizeUpdate && (csize.Width < minSize.Width || csize.Height < minSize.Height)
-	if shouldResize {
+	// Avoid measuring the whole content a second time on every animation
+	// tick. Only a change at a root can require resizing the window.
+	if !windowNeedsMinSizeUpdate {
+		return false
+	}
+	minSize := c.impl.MinSize()
+	if csize.Width < minSize.Width || csize.Height < minSize.Height {
 		c.impl.Resize(internal.MaxSizes(csize, minSize))
 	}
-	return windowNeedsMinSizeUpdate
+	return true
 }
 
 // Focus makes the provided item focused.
@@ -233,6 +237,11 @@ func (c *Canvas) FreeDirtyTextures() uint64 {
 		return 0
 	}
 
+	// The CPU frame painter keys bitmaps by their values, and has no GPU
+	// textures to invalidate. Don't walk the subtree of each dirty widget.
+	if _, ok := c.painter.(interface{ NoObjectTextures() }); ok {
+		return c.refreshQueue.drain(nil)
+	}
 	objectsToFree := c.refreshQueue.drain(c.freeObject)
 
 	// Expiration walks the shared texture maps and requires the canvas context.
@@ -401,18 +410,28 @@ func (c *Canvas) focusManager() *app.FocusManager {
 	return c.contentFocusMgr
 }
 
+func (c *Canvas) invalidateTexture(obj granio.CanvasObject) {
+	if raster, ok := obj.(*canvas.Raster); ok {
+		if p, ok := c.painter.(interface{ InvalidateRaster(*canvas.Raster) }); ok {
+			p.InvalidateRaster(raster)
+			return
+		}
+	}
+	c.painter.Free(obj)
+}
+
 func (c *Canvas) freeObject(object granio.CanvasObject) {
 	switch object.(type) {
 	case granio.Widget, *granio.Container:
 		// Composite objects have renderer children that may own textures.
 	default:
-		c.painter.Free(object)
+		c.invalidateTexture(object)
 		return
 	}
 
 	driver.WalkCompleteObjectTree(object, func(obj granio.CanvasObject, _ granio.Position, _ granio.Position, _ granio.Size) bool {
 		if _, ok := obj.(*canvas.Image); !ok { // No image refresh while recursing to avoid double texture upload.
-			c.painter.Free(obj)
+			c.invalidateTexture(obj)
 		}
 		return false
 	}, nil)

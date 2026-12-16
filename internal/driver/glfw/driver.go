@@ -41,6 +41,8 @@ func NewGLDriver() granio.Driver {
 type gLDriver struct {
 	displayPlatform       atomic.Int32
 	windows               []granio.Window
+	frameContext          *window // owned by the display thread during a series of GLES frames
+	frameContextUsed      bool
 	initialized           bool
 	done                  chan struct{}
 	requestedFrameRate    atomic.Int32
@@ -49,6 +51,7 @@ type gLDriver struct {
 	renderMode            publicdriver.RenderMode
 	activeRenderMode      atomic.Uint32
 	renderingStarted      bool
+	renderAutomatic       bool
 	renderFallback        bool
 
 	animation       animation.Runner
@@ -72,6 +75,9 @@ func (d *gLDriver) SetRenderMode(mode publicdriver.RenderMode) error {
 		return publicdriver.ErrRenderModeUnavailable
 	}
 	d.renderMode = mode
+	if mode == publicdriver.RenderOpenGL {
+		startOpenGLPreparation()
+	}
 	return nil
 }
 
@@ -87,7 +93,8 @@ func (d *gLDriver) lockRenderMode() {
 		return
 	}
 	mode := driver.RenderPreference(d.renderMode, softwareRendererAvailable)
-	d.renderFallback = mode == publicdriver.RenderAuto && softwareRendererAvailable
+	d.renderAutomatic = mode == publicdriver.RenderAuto
+	d.renderFallback = d.renderAutomatic && softwareRendererAvailable
 	if mode == publicdriver.RenderAuto {
 		mode = publicdriver.RenderOpenGL
 	}
@@ -183,6 +190,10 @@ func (d *gLDriver) newWindow(title string, decorate bool) granio.Window {
 	}
 
 	d.init()
+
+	if !d.renderAutomatic && d.RenderMode() == publicdriver.RenderOpenGL {
+		startOpenGLPreparation()
+	}
 
 	// A window starts with no mouse move outstanding: the zero value would read
 	// as one pending at (0,0), which the first click would then apply.

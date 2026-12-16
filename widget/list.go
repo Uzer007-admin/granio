@@ -612,8 +612,6 @@ type listItem struct {
 	collection *List
 	index      ListItemID
 
-	onTapped          func()
-	onHovered         func()
 	background        *canvas.Rectangle
 	child             granio.CanvasObject
 	hovered, selected bool
@@ -623,11 +621,8 @@ type listItem struct {
 func (li *listItem) MouseDown(event *desktop.MouseEvent) { li.clickModifiers = event.Modifier }
 func (*listItem) MouseUp(*desktop.MouseEvent)            {}
 
-func newListItem(child granio.CanvasObject, tapped func()) *listItem {
-	li := &listItem{
-		child:    child,
-		onTapped: tapped,
-	}
+func newListItem(child granio.CanvasObject) *listItem {
+	li := &listItem{child: child}
 
 	li.ExtendBaseWidget(li)
 	return li
@@ -656,8 +651,8 @@ func (li *listItem) MinSize() granio.Size {
 
 // MouseIn is called when a desktop pointer enters the widget.
 func (li *listItem) MouseIn(*desktop.MouseEvent) {
-	if li.onHovered != nil {
-		li.onHovered()
+	if list := li.collection; list != nil && list.OnHighlighted != nil {
+		list.OnHighlighted(li.index)
 	}
 	li.hovered = true
 	li.Refresh()
@@ -675,10 +670,24 @@ func (li *listItem) MouseOut() {
 
 // Tapped is called when a pointer tapped event is captured and triggers any tap handler.
 func (li *listItem) Tapped(*granio.PointEvent) {
-	if li.onTapped != nil {
-		li.selected = true
-		li.Refresh()
-		li.onTapped()
+	// A virtual row can be reused during a focus callback. Snapshot its
+	// current binding here instead of allocating two closures per refresh.
+	list, id := li.collection, li.index
+	if list == nil {
+		return
+	}
+	li.selected = true
+	li.Refresh()
+	if !granio.CurrentDevice().IsMobile() {
+		if c := granio.CurrentApp().Driver().CanvasForObject(list.super()); c != nil {
+			c.Focus(list.super().(granio.Focusable))
+		}
+		list.currentHighlight = id
+	}
+	if list.SelectionMode == SelectionMultiple {
+		list.pointerSelect(id, li.clickModifiers)
+	} else {
+		list.Select(id)
 	}
 }
 
@@ -761,7 +770,7 @@ func (l *listLayout) getItem() *listItem {
 	}
 
 	if f := l.list.CreateItem; f != nil {
-		return newListItem(createItemAndApplyThemeScope(f, l.list), nil)
+		return newListItem(createItemAndApplyThemeScope(f, l.list))
 	}
 
 	return nil
@@ -790,27 +799,6 @@ func (l *listLayout) setupListItem(li *listItem, id ListItemID, focus bool) {
 	}
 	if f := l.list.UpdateItem; f != nil {
 		f(id, li.child)
-	}
-	li.onHovered = func() {
-		if f := l.list.OnHighlighted; f != nil {
-			f(id)
-		}
-	}
-	li.onTapped = func() {
-		if !granio.CurrentDevice().IsMobile() {
-			canvas := granio.CurrentApp().Driver().CanvasForObject(l.list.super())
-			if canvas != nil {
-				canvas.Focus(l.list.super().(granio.Focusable))
-			}
-
-			l.list.currentHighlight = id
-		}
-
-		if l.list.SelectionMode == SelectionMultiple {
-			l.list.pointerSelect(id, li.clickModifiers)
-		} else {
-			l.list.Select(id)
-		}
 	}
 }
 
@@ -934,6 +922,14 @@ func (l *listLayout) updateSeparators() {
 
 // invariant: visible is in ascending order of IDs
 func (*listLayout) searchVisible(visible []listItemAndID, id ListItemID) (*listItem, bool) {
+	if len(visible) == 0 || id < visible[0].id || id > visible[len(visible)-1].id {
+		return nil, false
+	}
+	// A continuous range is by far the most common layout. Keep the
+	// sorted lookup for gaps if creating a row failed.
+	if idx := id - visible[0].id; idx < len(visible) && visible[idx].id == id {
+		return visible[idx].item, true
+	}
 	ln := len(visible)
 	idx := sort.Search(ln, func(i int) bool { return visible[i].id >= id })
 	if idx < ln && visible[idx].id == id {

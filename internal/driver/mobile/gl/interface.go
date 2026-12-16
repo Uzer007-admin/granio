@@ -111,6 +111,9 @@ type Context interface {
 	// http://www.khronos.org/opengles/sdk/docs/man3/html/glDeleteProgram.xhtml
 	DeleteProgram(p Program)
 
+	// DeleteShader marks a shader for deletion once it is no longer attached.
+	DeleteShader(s Shader)
+
 	// DeleteTexture deletes the given texture object.
 	//
 	// http://www.khronos.org/opengles/sdk/docs/man3/html/glDeleteTextures.xhtml

@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/draw"
 	"math"
+	"sync"
 
 	"github.com/Uzer007-admin/granio/v3"
 	"github.com/Uzer007-admin/granio/v3/canvas"
@@ -52,6 +53,28 @@ func textTextureWindow(visibleOffset, visibleWidth, fullWidth, maxWidth int) (of
 // Texture represents an uploaded GL texture
 type Texture cache.TextureType
 
+// A retained frame can discard cache entries before it needs to draw.
+// Wait for an actual GL operation before activating the context.
+func (p *painter) requireContext() {
+	if bind := p.bindContext; bind != nil {
+		p.bindContext = nil
+		bind()
+	}
+}
+
+func (p *painter) deleteTexture(tex Texture) {
+	p.requireContext()
+	// A driver may immediately reuse the deleted name on any unit.
+	for i, t := range p.bindings.textures {
+		if p.bindings.bound[i] && sameTexture(t, tex) {
+			p.bindings.bound[i] = false
+			p.bindings.textures[i] = noTexture
+		}
+	}
+	p.ctx.DeleteTexture(tex)
+	p.logError()
+}
+
 func (p *painter) freeTexture(obj granio.CanvasObject) {
 	texture, ok := cache.GetTexture(obj)
 	if !ok {
@@ -59,8 +82,7 @@ func (p *painter) freeTexture(obj granio.CanvasObject) {
 	}
 
 	if cache.IsValid(texture) {
-		p.ctx.DeleteTexture(Texture(texture))
-		p.logError()
+		p.deleteTexture(Texture(texture))
 	}
 	cache.DeleteTexture(obj)
 }
@@ -86,8 +108,7 @@ func (p *painter) getTexture(object granio.CanvasObject, creator func(canvasObje
 			}
 			texture = cache.TextureType(tex)
 			cache.SetTextTexture(ent, texture, p.canvas, func() {
-				p.ctx.DeleteTexture(tex)
-				p.logError()
+				p.deleteTexture(tex)
 			})
 		}
 
@@ -109,59 +130,111 @@ func (p *painter) getTexture(object granio.CanvasObject, creator func(canvasObje
 	return Texture(texture), nil
 }
 
+func textureSize(img image.Image) (int, int) {
+	if img == nil || img.Bounds().Empty() {
+		return 0, 0
+	}
+	if _, ok := img.(*image.Uniform); ok {
+		return 1, 1
+	}
+	size := img.Bounds().Size()
+	return size.X, size.Y
+}
+
 func (p *painter) imgToTexture(img image.Image, textureFilter canvas.ImageScale) Texture {
-	if i, ok := img.(*image.Uniform); ok {
-		texture := p.newTexture(textureFilter)
-		r, g, b, a := i.RGBA()
-		r8, g8, b8, a8 := uint8((r>>8)&0xff), uint8((g>>8)&0xff), uint8((b>>8)&0xff), uint8((a>>8)&0xff)
-		data := []uint8{r8, g8, b8, a8}
-		p.ctx.TexImage2D(
-			texture2D,
-			0,
-			1,
-			1,
-			colorFormatRGBA,
-			unsignedByte,
-			data,
-		)
-		p.logError()
-		return texture
-	}
-
-	rgba := textureRGBA(img)
-	if len(rgba.Pix) == 0 {
+	w, h := textureSize(img)
+	if w == 0 {
 		return noTexture
 	}
-	pixels := packedRGBAPixels(&rgba)
-	if len(pixels) == 0 {
-		return noTexture
-	}
-
+	var upload textureUpload
+	defer upload.release()
 	texture := p.newTexture(textureFilter)
-	p.ctx.TexImage2D(texture2D, 0, rgba.Rect.Dx(), rgba.Rect.Dy(), colorFormatRGBA, unsignedByte, pixels)
+	upload.upload(p.ctx, img, w, h, nil)
 	p.logError()
 	return texture
 }
 
-func textureRGBA(img image.Image) image.RGBA {
+func (u *textureUpload) prepare(img image.Image) ([]byte, int, int) {
+	if img == nil {
+		return nil, 0, 0
+	}
+	if i, ok := img.(*image.Uniform); ok {
+		r, g, b, a := i.RGBA()
+		return []byte{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}, 1, 1
+	}
+	rgba := u.rgba(img)
+	if len(rgba.Pix) == 0 {
+		return nil, 0, 0
+	}
+	return u.pixels(&rgba), rgba.Rect.Dx(), rgba.Rect.Dy()
+}
+
+// Only converted or non-contiguous images need staging. Never return the
+// caller's memory to the pool. GL consumes client pixels before returning.
+var uploadBuffers sync.Pool
+
+const maxUploadBuffer = 2 << 20
+
+type textureUpload struct {
+	scratch   *image.RGBA
+	owner     *canvas.Raster
+	straight  bool
+	edgesOnly bool
+	history   *rasterHistory
+}
+
+func (u *textureUpload) buffer(w, h int) *image.RGBA {
+	rect := image.Rect(0, 0, w, h)
+	if h <= 0 || w <= 0 || w > maxUploadBuffer/4/h {
+		return image.NewRGBA(rect)
+	}
+	if u.scratch == nil {
+		u.scratch, _ = uploadBuffers.Get().(*image.RGBA)
+	}
+	n := 4 * w * h
+	if u.scratch == nil || cap(u.scratch.Pix) < n {
+		u.scratch = image.NewRGBA(rect)
+	} else {
+		*u.scratch = image.RGBA{Pix: u.scratch.Pix[:n], Stride: 4 * w, Rect: rect}
+	}
+	return u.scratch
+}
+
+func (u *textureUpload) release() {
+	u.owner = nil
+	u.history = nil
+	u.releaseScratch()
+}
+
+func (u *textureUpload) releaseScratch() {
+	if u.scratch != nil {
+		uploadBuffers.Put(u.scratch)
+		u.scratch = nil
+	}
+}
+
+func (u *textureUpload) rgba(img image.Image) image.RGBA {
 	switch i := img.(type) {
 	case *image.RGBA:
 		return *i
 	case *image.NRGBA:
 		// At full alpha, straight and premultiplied pixel bytes coincide.
-		if i.Opaque() {
+		if paint.OpaquePixels(i.Pix, i.Stride, i.Rect.Size()) {
 			return image.RGBA{Pix: i.Pix, Stride: i.Stride, Rect: i.Rect}
 		}
+		rgba := u.buffer(i.Rect.Dx(), i.Rect.Dy())
+		paint.PremultiplyNRGBA(rgba, i)
+		return *rgba
 	}
 	bounds := img.Bounds()
-	rgba := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
+	rgba := u.buffer(bounds.Dx(), bounds.Dy())
 	draw.Draw(rgba, rgba.Rect, img, bounds.Min, draw.Src)
 	return *rgba
 }
 
-// packedRGBAPixels avoids copying ordinary images and single-row subimages.
+// pixels avoids copying ordinary images and single-row subimages.
 // OpenGL's packed upload cannot consume the parent stride of a multi-row SubImage.
-func packedRGBAPixels(img *image.RGBA) []byte {
+func (u *textureUpload) pixels(img *image.RGBA) []byte {
 	width, height := img.Rect.Dx(), img.Rect.Dy()
 	if width <= 0 || height <= 0 {
 		return nil
@@ -170,10 +243,8 @@ func packedRGBAPixels(img *image.RGBA) []byte {
 	if img.Stride == rowBytes || height == 1 {
 		return img.Pix[:rowBytes*height]
 	}
-	pixels := make([]byte, rowBytes*height)
-	for row := 0; row < height; row++ {
-		copy(pixels[row*rowBytes:(row+1)*rowBytes], img.Pix[row*img.Stride:row*img.Stride+rowBytes])
-	}
+	pixels := u.buffer(width, height).Pix
+	pixelRows{pix: img.Pix, stride: img.Stride}.copyTo(pixels, rowBytes, height)
 	return pixels
 }
 
@@ -217,13 +288,78 @@ func (p *painter) newGlRadialGradientTexture(obj granio.CanvasObject) Texture {
 	return p.imgToTexture(gradient.Generate(int(width), int(height)), canvas.ImageScaleSmooth)
 }
 
-func (p *painter) newGlRasterTexture(obj granio.CanvasObject) Texture {
-	rast, _ := obj.(*canvas.Raster)
+type rasterStorage struct {
+	width, height int
+	filter        canvas.ImageScale
+	dirty         bool
+}
 
-	width := p.textureScale(rast.Size().Width)
-	height := p.textureScale(rast.Size().Height)
+// InvalidateRaster defers generation until the next visible draw. The normal
+// texture cache still owns the GL name and expires hidden rasters via Free.
+func (p *painter) InvalidateRaster(r *canvas.Raster) {
+	p.materialGeneration++
+	if old, ok := p.rasters[r]; ok && !old.dirty {
+		old.dirty = true
+		p.rasters[r] = old
+	}
+}
 
-	return p.imgToTexture(rast.Generator(int(width), int(height)), rast.ScaleMode)
+func (p *painter) rasterTexture(r *canvas.Raster) Texture {
+	old, known := p.rasters[r]
+	cached, ok := cache.GetTexture(r)
+	tex := Texture(cached)
+	reuse := known && ok && cache.IsValid(cached)
+	if reuse && !old.dirty {
+		return tex
+	}
+	size := r.Size()
+	img := r.Generator(int(p.textureScale(size.Width)), int(p.textureScale(size.Height)))
+	w, h := textureSize(img)
+	if w == 0 {
+		p.Free(r)
+		return noTexture
+	}
+	// A continuously refreshed raster may be drawn on different scheduler
+	// threads. Keep one bounded buffer with its painter until the last raster
+	// expires. One-off rasters borrow storage only for the initial upload.
+	upload := &p.rasterUpload
+	if !reuse {
+		if upload.owner == r {
+			upload.release()
+		}
+		upload = &textureUpload{}
+		defer upload.release()
+	}
+	// The generator can return different dimensions from those requested.
+	// Redefining a live texture for a large, banded upload can serialize
+	// several subsequent subimage writes with earlier draws. Retire that
+	// storage at the size transition. Steady frames still use the same name.
+	resized := old.width != w || old.height != h
+	if reuse && (old.filter != r.ScaleMode || resized && w > maxUploadBuffer/4/h) {
+		p.deleteTexture(tex)
+		reuse = false
+	}
+	if reuse {
+		p.bindTexture(texture0, tex)
+	} else {
+		tex = p.newTexture(r.ScaleMode)
+		if glDebug {
+			count(&p.stats.textures, r, 1)
+		}
+	}
+	var update *canvas.Raster
+	if reuse && !resized {
+		update = r
+	}
+	upload.upload(p.ctx, img, w, h, update)
+	p.logError()
+	if p.rasters == nil {
+		p.rasters = make(map[*canvas.Raster]rasterStorage)
+	}
+	p.rasters[r] = rasterStorage{width: w, height: h, filter: r.ScaleMode}
+	// The upload stamp must change even if the driver name stayed the same.
+	cache.SetTexture(r, cache.TextureType(tex), p.canvas)
+	return tex
 }
 
 func (p *painter) newGlTextTexture(obj granio.CanvasObject) Texture {
@@ -249,8 +385,7 @@ func (p *painter) clippedTextTexture(text *canvas.Text, visibleOffset, visibleWi
 			cache.GetTexture(text) // Keep the expiry marker alive while this clipped texture is still used.
 			return cached
 		}
-		p.ctx.DeleteTexture(cached.texture)
-		p.logError()
+		p.deleteTexture(cached.texture)
 	}
 
 	offset, width := textTextureWindow(visibleOffset, visibleWidth, fullWidth, p.maxTextureSize)
@@ -278,8 +413,7 @@ func (p *painter) freeClippedTextTexture(text *canvas.Text) {
 	if !ok {
 		return
 	}
-	p.ctx.DeleteTexture(cached.texture)
-	p.logError()
+	p.deleteTexture(cached.texture)
 	delete(p.clippedTextTextures, text)
 }
 
@@ -291,8 +425,7 @@ func (p *painter) newTexture(textureFilter canvas.ImageScale) Texture {
 
 	texture := p.ctx.CreateTexture()
 	p.logError()
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, texture)
+	p.bindTexture(texture0, texture)
 	p.logError()
 	p.ctx.TexParameteri(texture2D, textureMinFilter, textureFilterToGL[textureFilter])
 	p.ctx.TexParameteri(texture2D, textureMagFilter, textureFilterToGL[textureFilter])

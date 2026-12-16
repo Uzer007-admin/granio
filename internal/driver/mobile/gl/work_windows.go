@@ -162,6 +162,10 @@ var glfnFuncs = [...]func(c call) (ret uintptr){
 		_, _, _ = syscall.SyscallN(glDeleteProgram.Addr(), c.args.a0)
 		return ret
 	},
+	glfnDeleteShader: func(c call) (ret uintptr) {
+		_, _, _ = syscall.SyscallN(glDeleteShader.Addr(), c.args.a0)
+		return ret
+	},
 	glfnDisable: func(c call) (ret uintptr) {
 		_, _, _ = syscall.SyscallN(glDisable.Addr(), c.args.a0)
 		return ret
@@ -345,6 +349,7 @@ var (
 	glCreateShader            = libGLESv2.NewProc("glCreateShader")
 	glDeleteBuffers           = libGLESv2.NewProc("glDeleteBuffers")
 	glDeleteProgram           = libGLESv2.NewProc("glDeleteProgram")
+	glDeleteShader            = libGLESv2.NewProc("glDeleteShader")
 	glDeleteTextures          = libGLESv2.NewProc("glDeleteTextures")
 	glDisable                 = libGLESv2.NewProc("glDisable")
 	glDrawArrays              = libGLESv2.NewProc("glDrawArrays")

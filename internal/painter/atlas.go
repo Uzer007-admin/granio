@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"unsafe"
 
 	"github.com/go-text/typesetting/font"
 
@@ -23,24 +24,17 @@ import (
 // changes. One texture is also what lets consecutive text draw as one batch.
 
 const (
-	// AtlasSize is the side of the square texture every glyph is packed into
-	// at first. It holds several thousand glyphs at UI sizes, which is every
-	// character of every font a normal app uses several times over.
-	AtlasSize = 1024
-	// AtlasMaxSize is the side the atlas grows to the first time it fills. Past
-	// 3x a page mixing body text, bold, italic, code and headings no longer fits
-	// in AtlasSize, and a working set larger than the atlas would reset it every
-	// frame, rasterising and uploading all of it again.
-	AtlasMaxSize = 2 * AtlasSize
+	// Most widget windows only need a fraction of a megapixel of glyphs.
+	// Double the side on demand, retaining the high-DPI working set limit.
+	AtlasSize    = 512
+	AtlasMaxSize = 2048
 	// atlasPad separates neighbouring glyphs so linear sampling at the edge of
 	// one cannot pick up the next.
 	atlasPad = 1
-	// shapedCacheMax caps the shaped-run cache. A UI whose labels churn
-	// (counters, live values) grows entries without bound; past the cap the
-	// whole cache is dropped and rebuilt from live strings, the same
-	// reset-and-repack answer the atlas uses. 4096 entries of a dozen glyphs is
-	// roughly 2MB.
+	// The per-window cache duplicates glyph positions, not font data.
 	shapedCacheMax = 4096
+	resolvedBudget = 512 << 10
+	shapedBudget   = (2 << 20) - resolvedBudget
 	// whiteBlock is the side of the solid block plain rectangles sample, and
 	// whiteCentre the offset of its centre texel from the block's corner.
 	whiteBlock  = 3
@@ -60,7 +54,8 @@ type AtlasTexture interface {
 	FlushGlyphs()
 	// UploadGlyph copies a rasterised bitmap into the texture with its top-left
 	// at x, y. Only the alpha channel carries anything: glyphs are coverage, and
-	// their colour comes with each quad.
+	// their colour comes with each quad. Copy before returning, as the
+	// bitmap may be reused by the next glyph.
 	UploadGlyph(img *image.RGBA, x, y int)
 	// ResizeAtlas replaces the texture with an empty one size texels square.
 	// Everything queued against the old one has been flushed first.
@@ -77,13 +72,15 @@ type GlyphQuad struct {
 // GlyphAtlas tracks what is where in a painter's atlas texture. The zero value
 // is an empty atlas.
 type GlyphAtlas struct {
-	packer  atlasPacker
-	entries map[glyphKey]glyphEntry
+	fontGeneration uint64
+	packer         atlasPacker
+	entries        map[glyphKey]glyphEntry
 	// shaped caches the result of shaping one string, keyed by everything the
 	// shaper reads. Shaping (segmenting plus HarfBuzz) is the dominant cost of
 	// text once rasterisation and draws are cached and batched, and a UI's
 	// strings mostly repeat frame over frame.
-	shaped map[shapedKey]shapedEntry
+	shaped      map[shapedKey]shapedEntry
+	shapedBytes int64
 	// resets counts atlas resets, which is how a string being resolved notices
 	// that the slots it already has went stale.
 	resets int
@@ -95,10 +92,29 @@ type GlyphAtlas struct {
 	whiteX, whiteY int
 	whiteOK        bool
 
-	// glyphScratch and slotScratch collect one string's shaped glyphs and
-	// their atlas slots, reused from string to string.
-	glyphScratch []PlacedGlyph
-	slotScratch  []glyphEntry
+	// Resolved coordinates live only until the next atlas reset.
+	resolved      map[shapedKey]resolvedRun
+	resolvedBytes int
+	glyphScratch  []PlacedGlyph
+	bitmap        image.RGBA
+	raster        outlineRasterizer
+}
+
+// BeginFrame releases obsolete font references when the theme changes.
+// The previous batch has been discarded. Keep the texture at its current
+// size and overwrite each slot before handing out its new coordinates.
+func (a *GlyphAtlas) BeginFrame() {
+	if generation := FontGeneration(); generation != a.fontGeneration {
+		a.fontGeneration = generation
+		clear(a.shaped)
+		a.shapedBytes = 0
+		clear(a.resolved)
+		a.resolvedBytes = 0
+		clear(a.entries)
+		clear(a.glyphScratch[:cap(a.glyphScratch)])
+		a.packer.reset()
+		a.whiteOK = false
+	}
 }
 
 // TextQuads appends a quad per inked glyph of text, whose top-left is at pos, to
@@ -108,67 +124,140 @@ type GlyphAtlas struct {
 // texture path instead: a character the shaper found no glyph for, or a glyph
 // a coverage atlas cannot hold, such as a colour emoji.
 func (a *GlyphAtlas) TextQuads(dst []GlyphQuad, text *canvas.Text, pos granio.Position, pixScale, minX, maxX float32, tex AtlasTexture) ([]GlyphQuad, bool) {
-	glyphs, ok := a.shape(text, pixScale)
-	if !ok {
-		return dst, false
-	}
-
-	// The run's pixel origin, rounded the way the whole-run path rounds its quad.
 	originX := float32(math.Round(float64(pos.X * pixScale)))
 	originY := float32(math.Round(float64(pos.Y * pixScale)))
-	steps := subpixelSteps(pixScale)
+	key := atlasShapeKey(text, pixScale)
+	run, hit := a.resolved[key]
+	if hit && run.x == originX && run.left == minX && run.right == maxX {
+		if run.fallback {
+			return dst, false
+		}
+		if run.y == originY {
+			return append(dst, run.quads...), true
+		}
+		// Integral baselines translate exactly during vertical scrolling.
+		// Reposition fractional combining marks via the original rounding path.
+		if run.integral && exactPixelRange(originY) && exactPixelRange(run.y) {
+			dy := originY - run.y
+			for _, q := range run.quads {
+				q.Y1 += dy
+				q.Y2 += dy
+				dst = append(dst, q)
+			}
+			return dst, true
+		}
+	}
 
-	// Every glyph is resolved before any quad is handed out. Resolving can reset
-	// a full atlas, which strands the slots resolved before it, so a reset means
-	// resolving the string again; only a string whose glyphs alone overflow the
-	// atlas resets twice.
-	for attempt := 0; ; attempt++ {
-		resets := a.resets
-		a.slotScratch = a.slotScratch[:0]
-		for _, pg := range glyphs {
-			// A compare per glyph per frame, even for a 100k glyph line. Pen
-			// positions could be bisected instead if that ever shows up.
-			if !pg.inColumns(originX+pg.X, pixScale, minX, maxX) {
-				a.slotScratch = append(a.slotScratch, glyphEntry{}) // no quad
-				continue
+	var glyphs []PlacedGlyph
+	if len(key.text) > 2048 {
+		// Keep only visible placements. Even off-screen .notdef glyphs
+		// require the whole-run fallback, so inspect the complete input.
+		a.glyphScratch = a.glyphScratch[:0]
+		valid, anyGlyph := true, false
+		WalkGlyphs(key.face.Fonts, key.text, key.size, pixScale, key.style, func(g PlacedGlyph) {
+			anyGlyph = true
+			if g.Face == nil || g.Glyph.GlyphID == 0 {
+				valid = false
+			} else if valid && g.inColumns(originX+g.X, pixScale, minX, maxX) {
+				a.glyphScratch = append(a.glyphScratch, g)
 			}
-			_, sub := snapX(originX+pg.X, steps)
-			e, ok := a.glyph(pg, sub, text.TextSize, pixScale, tex)
-			if !ok {
-				return dst, false
-			}
-			a.slotScratch = append(a.slotScratch, e)
+		})
+		glyphs = a.glyphScratch
+		if cap(glyphs) > 8192 {
+			a.glyphScratch = nil
 		}
-		if a.resets == resets {
-			break
+		if !valid || !anyGlyph {
+			return dst, false
 		}
-		if attempt > 0 {
+	} else {
+		var ok bool
+		glyphs, ok = a.shape(key)
+		if !ok {
 			return dst, false
 		}
 	}
 
-	size := float32(a.Size())
-	for i, pg := range glyphs {
-		e := a.slotScratch[i]
-		if e.empty() {
-			continue
+	steps, start := subpixelSteps(pixScale), len(dst)
+	retriedFull := false
+	for {
+		side, resets := a.Size(), a.resets
+		integral := true
+		for _, pg := range glyphs {
+			x := originX + pg.X
+			if !pg.inColumns(x, pixScale, minX, maxX) {
+				continue
+			}
+			ix, sub := snapX(x, steps)
+			e, ok := a.glyph(pg, sub, text.TextSize, pixScale, tex)
+			if !ok {
+				// A colour glyph may leave the visible span after scrolling.
+				a.keepQuads(key, resolvedRun{x: originX, left: minX, right: maxX, fallback: true})
+				return dst[:start], false
+			}
+			if a.resets != resets {
+				break // queued quads refer to a previous texture
+			}
+			if e.empty() {
+				continue
+			}
+			integral = integral && exactPixelRange(pg.Y) && pg.Y == float32(int(pg.Y))
+			x1 := float32(ix + e.bearX)
+			y1 := float32(math.Round(float64(originY+pg.Y))) + float32(e.bearY)
+			size := float32(side)
+			dst = append(dst, GlyphQuad{
+				X1: x1, Y1: y1, X2: x1 + float32(e.width), Y2: y1 + float32(e.height),
+				U1: float32(e.x) / size, V1: float32(e.y) / size,
+				U2: float32(e.x+e.width) / size, V2: float32(e.y+e.height) / size,
+			})
 		}
-		// Quads land on whole device pixels, one texel to one pixel: a quad at a
-		// fractional position would resample its bitmap and the glyph would come
-		// out soft. The pen position's fraction is in the bitmap instead, which
-		// was rasterised that far right of its origin, so spacing follows the
-		// shaped advances as the whole-run path draws them. Vertically the
-		// baseline is already whole, as it is for the whole-run path.
-		ix, _ := snapX(originX+pg.X, steps)
-		x1 := float32(ix + e.bearX)
-		y1 := float32(math.Round(float64(originY+pg.Y))) + float32(e.bearY)
-		dst = append(dst, GlyphQuad{
-			X1: x1, Y1: y1, X2: x1 + float32(e.width), Y2: y1 + float32(e.height),
-			U1: float32(e.x) / size, V1: float32(e.y) / size,
-			U2: float32(e.x+e.width) / size, V2: float32(e.y+e.height) / size,
-		})
+		if a.resets == resets {
+			a.keepQuads(key, resolvedRun{x: originX, y: originY, left: minX, right: maxX, integral: integral, quads: dst[start:]})
+			return dst, true
+		}
+		dst = dst[:start]
+		if a.Size() == side {
+			if retriedFull {
+				return dst, false
+			}
+			retriedFull = true
+		}
 	}
-	return dst, true
+}
+
+// Keep coordinates well inside float32's exact integer range after addition.
+func exactPixelRange(v float32) bool { return v >= -1<<20 && v <= 1<<20 }
+
+type resolvedRun struct {
+	x, y, left, right float32
+	integral          bool
+	fallback          bool
+	quads             []GlyphQuad
+}
+
+func (a *GlyphAtlas) keepQuads(key shapedKey, r resolvedRun) {
+	cost := len(key.text) + int(unsafe.Sizeof(key)+unsafe.Sizeof(r)) + len(r.quads)*int(unsafe.Sizeof(GlyphQuad{}))
+	if cost > resolvedBudget/4 {
+		return
+	}
+	if a.resolved == nil {
+		a.resolved = make(map[shapedKey]resolvedRun)
+	}
+	prev, exists := a.resolved[key]
+	if exists {
+		// Horizontal scrolling must replace the old span, not accumulate views.
+		a.resolvedBytes -= len(key.text) + int(unsafe.Sizeof(key)+unsafe.Sizeof(r)) + cap(prev.quads)*int(unsafe.Sizeof(GlyphQuad{}))
+	}
+	if a.resolvedBytes+cost > resolvedBudget {
+		clear(a.resolved)
+		a.resolvedBytes = 0
+	}
+	if cap(prev.quads) != len(r.quads) {
+		prev.quads = make([]GlyphQuad, len(r.quads))
+	}
+	copy(prev.quads, r.quads)
+	r.quads = prev.quads
+	a.resolved[key] = r
+	a.resolvedBytes += cost
 }
 
 // White returns the texture coordinate at the centre of the solid block plain
@@ -198,29 +287,51 @@ func (a *GlyphAtlas) Size() int {
 	return a.packer.side()
 }
 
-// shape returns text's glyphs as WalkGlyphs places them, from the cache when the
-// string has been shaped before.
-func (a *GlyphAtlas) shape(text *canvas.Text, pixScale float32) ([]PlacedGlyph, bool) {
+func atlasShapeKey(text *canvas.Text, pixScale float32) shapedKey {
 	face := CachedFontFace(text.TextStyle, text.FontSource, text)
-	key := shapedKey{text: text.Text, face: face, size: text.TextSize, scale: pixScale, style: text.TextStyle}
+	return shapedKey{text: text.Text, face: face, size: text.TextSize, scale: pixScale, style: text.TextStyle}
+}
+
+func (a *GlyphAtlas) shape(key shapedKey) ([]PlacedGlyph, bool) {
 	if e, ok := a.shaped[key]; ok {
 		return e.glyphs, e.ok
 	}
 
 	a.glyphScratch = a.glyphScratch[:0]
-	WalkGlyphs(face.Fonts, text.Text, text.TextSize, pixScale, text.TextStyle,
+	WalkGlyphs(key.face.Fonts, key.text, key.size, key.scale, key.style,
 		func(g PlacedGlyph) { a.glyphScratch = append(a.glyphScratch, g) })
 	var e shapedEntry
 	e.ok = len(a.glyphScratch) > 0 && shapeable(a.glyphScratch)
+	cost := int64(len(key.text)) + int64(unsafe.Sizeof(key)+unsafe.Sizeof(e))
 	if e.ok {
-		e.glyphs = append([]PlacedGlyph(nil), a.glyphScratch...)
+		cost += int64(len(a.glyphScratch)) * int64(unsafe.Sizeof(PlacedGlyph{}))
+	}
+	if cost > shapedBudget/4 || cap(a.glyphScratch) > 8192 {
+		// Avoid a second copy, and release oversized scratch space after use.
+		glyphs := a.glyphScratch
+		a.glyphScratch = nil
+		if !e.ok {
+			return nil, false
+		}
+		return glyphs, true
+	}
+	if e.ok {
+		// New short labels normally need only the resolved quads. Retain
+		// placements if a second view needs them, e.g. on horizontal scroll.
+		if _, seen := a.resolved[key]; !seen && len(a.glyphScratch) <= 128 {
+			return a.glyphScratch, true
+		}
+		e.glyphs = make([]PlacedGlyph, len(a.glyphScratch))
+		copy(e.glyphs, a.glyphScratch)
 	}
 	if a.shaped == nil {
 		a.shaped = make(map[shapedKey]shapedEntry)
-	} else if len(a.shaped) >= shapedCacheMax {
+	} else if len(a.shaped) >= shapedCacheMax || a.shapedBytes+cost > shapedBudget {
 		clear(a.shaped)
+		a.shapedBytes = 0
 	}
 	a.shaped[key] = e
+	a.shapedBytes += cost
 	return e.glyphs, e.ok
 }
 
@@ -240,7 +351,8 @@ func (a *GlyphAtlas) glyph(pg PlacedGlyph, sub int, fontSize, pixScale float32, 
 	// Colour glyphs - emoji, in practice - carry bitmap or SVG data a coverage
 	// atlas cannot represent. The answer is cached along with everything else,
 	// because GlyphData is far too expensive to ask once a frame.
-	if _, ok := pg.Face.GlyphData(pg.Glyph.GlyphID).(font.GlyphOutline); !ok {
+	outline, ok := pg.Face.GlyphData(pg.Glyph.GlyphID).(font.GlyphOutline)
+	if !ok {
 		a.entries[key] = glyphEntry{unsupported: true}
 		return glyphEntry{}, false
 	}
@@ -270,8 +382,10 @@ func (a *GlyphAtlas) glyph(pg PlacedGlyph, sub int, fontSize, pixScale float32, 
 	if !ok {
 		return glyphEntry{}, false // larger than the atlas itself
 	}
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	RasteriseGlyph(img, pg, color.White, fontSize, pixScale, originX, originY, subX)
+	img := a.glyphBitmap(w, h)
+	if !a.drawOutline(img, outline, pg, fontSize, pixScale, originX, originY, subX) {
+		RasteriseGlyph(img, pg, color.White, fontSize, pixScale, originX, originY, subX)
+	}
 	tex.UploadGlyph(img, x, y)
 
 	e := glyphEntry{x: x, y: y, width: w, height: h, bearX: -originX, bearY: -originY}
@@ -279,23 +393,62 @@ func (a *GlyphAtlas) glyph(pg PlacedGlyph, sub int, fontSize, pixScale float32, 
 	return e, true
 }
 
+const maxGlyphBitmap = 64 << 10
+
+// Only called for sizes which fit the atlas. Clear reused pixels including
+// the transparent border sampled by the texture filter.
+func (a *GlyphAtlas) glyphBitmap(w, h int) *image.RGBA {
+	n := w * h * 4
+	if n > maxGlyphBitmap {
+		return image.NewRGBA(image.Rect(0, 0, w, h))
+	}
+	if cap(a.bitmap.Pix) < n {
+		a.bitmap.Pix = make([]byte, n, min(maxGlyphBitmap, 2*n))
+	} else {
+		a.bitmap.Pix = a.bitmap.Pix[:n]
+		clear(a.bitmap.Pix)
+	}
+	a.bitmap.Stride = w * 4
+	a.bitmap.Rect = image.Rect(0, 0, w, h)
+	return &a.bitmap
+}
+
+func (a *GlyphAtlas) drawOutline(img *image.RGBA, outline font.GlyphOutline, pg PlacedGlyph, size, scale float32, x, y int, subX float32) bool {
+	if len(img.Pix) > maxGlyphBitmap || !a.raster.begin(img, scale) {
+		return false
+	}
+	defer func() { a.raster.scanner.Dest = nil }()
+	// Match the 26.6 offset conversion performed by RasteriseGlyph.
+	left := float32(x) + fixed266ToFloat32(float32ToFixed266(subX/scale))*scale
+	if !a.raster.add(outline.Segments, size*scale/float32(pg.Face.Upem()), left, float32(y)) {
+		return false
+	}
+	a.raster.paint(color.White)
+	return true
+}
+
 // place reserves w by h texels, emptying a full atlas first, and growing it
 // if it has not grown yet. Quads already queued point at the old contents, so
 // they are drawn before anything is overwritten.
 func (a *GlyphAtlas) place(w, h int, tex AtlasTexture) (x, y int, ok bool) {
+	if w <= 0 || h <= 0 || w > AtlasMaxSize-atlasPad || h > AtlasMaxSize-atlasPad {
+		return 0, 0, false
+	}
 	if x, y, ok = a.packer.add(w, h); ok {
 		return x, y, true
 	}
 	tex.FlushGlyphs()
-	// It grows once, then resets as before. A working set larger than
-	// AtlasMaxSize still resets every frame; evicting the least recently used
-	// shelf would be the next step if that turns up.
 	if side := a.packer.side(); side < AtlasMaxSize {
 		a.packer.size = side * 2
+		for a.packer.size < max(w, h)+atlasPad {
+			a.packer.size *= 2
+		}
 		tex.ResizeAtlas(a.packer.size)
 	}
 	a.packer.reset()
 	clear(a.entries)
+	clear(a.resolved)
+	a.resolvedBytes = 0
 	a.whiteOK = false
 	a.resets++
 	return a.packer.add(w, h)

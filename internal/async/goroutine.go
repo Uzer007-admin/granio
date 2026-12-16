@@ -15,12 +15,23 @@ var (
 	// This ID must be initialized during setup by calling `SetMainGoroutine` because
 	// a main goroutine may not equal to 1 due to the influence of a garbage collector.
 	mainGoroutineID atomic.Uint64
+	lockedThreadID  atomic.Uint32
 
 	warnedNotMigrated bool
 )
 
 func SetMainGoroutine() {
 	mainGoroutineID.Store(goroutineID())
+	lockedThreadID.Store(0)
+}
+
+// LockMainThread binds the desktop event loop to its OS thread for the
+// lifetime of the program. Go cannot schedule other goroutines there while
+// it is locked. Drivers without that guarantee use SetMainGoroutine.
+func LockMainThread() {
+	runtime.LockOSThread()
+	SetMainGoroutine()
+	lockedThreadID.Store(currentThreadID())
 }
 
 // EnsureNotMain is part of our thread transition and makes sure that the passed function runs off main.

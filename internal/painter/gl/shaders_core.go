@@ -38,6 +38,8 @@ var (
 	shaderVertLine []byte
 	//go:embed shaders/passthrough_2d.vert
 	shaderVertPassthrough2D []byte
+	//go:embed shaders/quad.vert
+	shaderVertQuad []byte
 	//go:embed shaders/textured_passthrough_2d.vert
 	shaderVertTexturedPassthrough2D []byte
 )

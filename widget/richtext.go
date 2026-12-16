@@ -722,11 +722,24 @@ func (t *RichText) rows() int {
 // updateRowBounds updates the row bounds used to render properly the text widget.
 // updateRowBounds should be invoked every time a segment Text, widget Wrapping or size changes.
 func (t *RichText) updateRowBounds() {
+	t.geometryValid = false
+	// A single unwrapped text run has no width or height dependent breaks.
+	// Keep a private segment slice because callers can mutate t.Segments.
+	if len(t.Segments) == 1 && t.Wrapping == granio.TextWrapOff && t.Truncation == granio.TextTruncateOff {
+		if s, ok := t.Segments[0].(*TextSegment); ok && !strings.ContainsRune(s.Text, '\n') {
+			n := utf8.RuneCountInString(s.Text)
+			if len(t.rowBounds) != 1 || len(t.rowBounds[0].segments) != 1 || t.rowBounds[0].segments[0] != s {
+				t.rowBounds = []rowBoundary{{segments: []RichTextSegment{s}}}
+			}
+			row := &t.rowBounds[0]
+			*row = rowBoundary{segments: row.segments, segEnd: n, docEnd: n}
+			return
+		}
+	}
 	b := newRowBoundsBuilder(t)
 	b.walk(t.Segments, 0)
 
 	t.rowBounds = b.bounds
-	t.geometryValid = false // calculated on demand, as this runs on every edit
 }
 
 // segmentsEndRow reports whether these segments closed the row that they were laid
@@ -1333,26 +1346,16 @@ func (r *textRenderer) Refresh() {
 			}
 			obj := r.obj.cachedSegmentVisual(seg, reuse)
 			seg.Update(obj)
-			var txt string
-			runes := []rune(seg.Textual())
-
-			if i == 0 {
-				if len(bound.segments) == 1 {
-					txt = string(runes[bound.segBegin:bound.segEnd])
-				} else {
-					txt = string(runes[bound.segBegin:])
-				}
-			} else if i == len(bound.segments)-1 && len(bound.segments) > 1 {
-				txt = string(runes[:bound.segEnd])
-			} else {
-				txt = string(runes)
-			}
-			if bound.ellipsis && i == len(bound.segments)-1 {
-				txt = txt + ellipsisChar
-			}
-
+			txt := seg.Textual()
 			if concealed(seg) {
-				txt = strings.Repeat(passwordChar, len(runes))
+				txt = strings.Repeat(passwordChar, utf8.RuneCountInString(txt))
+			} else {
+				if len(bound.segments) != 1 || bound.segBegin != 0 || bound.segEnd != utf8.RuneCountInString(txt) || !utf8.ValidString(txt) {
+					txt = string(rowSegmentRunes(&bound, i))
+				}
+				if bound.ellipsis && i == len(bound.segments)-1 {
+					txt += ellipsisChar
+				}
 			}
 
 			if isText {
@@ -1364,7 +1367,11 @@ func (r *textRenderer) Refresh() {
 				r.associateSiblings(hl, hlSeg, reuse)
 				hl.Refresh()
 			}
-			objs = append(objs, obj)
+			if len(objs) == 0 && len(bounds) == 1 && len(bound.segments) == 1 && len(r.obj.visuals) == 1 && r.obj.visuals[0] == obj {
+				objs = r.obj.visuals
+			} else {
+				objs = append(objs, obj)
+			}
 		}
 	}
 

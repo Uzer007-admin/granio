@@ -72,6 +72,7 @@ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
 const glyphAtlasSupported = true
 
 func (p *painter) Init() {
+	p.resetAtlas()
 	p.bindings.reset()
 	p.ctx = nil
 	p.capture = nil
@@ -81,12 +82,13 @@ func (p *painter) Init() {
 		return
 	}
 	p.ctx = &esContext{procs: procs}
+	p.prepareInstances(gl.GoStr(procs.GetString(gl.VERSION)))
 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
 
 	procs.Disable(gl.DEPTH_TEST)
 	procs.Enable(gl.BLEND)
 	p.logError()
-	p.programs = p.compilePrograms()
+	p.programs = &programs{}
 }
 
 type esContext struct {
@@ -95,6 +97,10 @@ type esContext struct {
 }
 
 var _ context = (*esContext)(nil)
+
+func (c *esContext) allocateCompactGlyphAtlas(size int) uint32 {
+	return allocateAlphaAtlas(c, size)
+}
 
 func (c *esContext) ActiveTexture(textureUnit uint32) {
 	c.procs.ActiveTexture(textureUnit)
@@ -184,6 +190,10 @@ func (c *esContext) DeleteProgram(program Program) {
 	c.procs.DeleteProgram(uint32(program))
 }
 
+func (c *esContext) DeleteShader(shader Shader) {
+	c.procs.DeleteShader(uint32(shader))
+}
+
 func (c *esContext) DeleteTexture(texture Texture) {
 	tex := uint32(texture)
 	c.procs.DeleteTextures(1, &tex)
@@ -228,6 +238,9 @@ func (c *esContext) GetProgrami(program Program, param uint32) int {
 func (c *esContext) GetProgramInfoLog(program Program) string {
 	var logLength int32
 	c.procs.GetProgramiv(uint32(program), gl.INFO_LOG_LENGTH, &logLength)
+	if logLength <= 1 {
+		return ""
+	}
 	info := strings.Repeat("\x00", int(logLength+1))
 	c.procs.GetProgramInfoLog(uint32(program), logLength, nil, gl.Str(info))
 	return info
@@ -242,6 +255,9 @@ func (c *esContext) GetShaderi(shader Shader, param uint32) int {
 func (c *esContext) GetShaderInfoLog(shader Shader) string {
 	var logLength int32
 	c.procs.GetShaderiv(uint32(shader), gl.INFO_LOG_LENGTH, &logLength)
+	if logLength <= 1 {
+		return ""
+	}
 	info := strings.Repeat("\x00", int(logLength+1))
 	c.procs.GetShaderInfoLog(uint32(shader), logLength, nil, gl.Str(info))
 	return info

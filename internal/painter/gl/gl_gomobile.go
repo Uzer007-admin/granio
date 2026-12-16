@@ -70,6 +70,7 @@ var (
 const glyphAtlasSupported = true
 
 func (p *painter) Init() {
+	p.resetAtlas()
 	p.bindings.reset()
 	glctx := p.contextProvider.Context().(gl.Context)
 	glctx.Disable(gl.DepthTest)
@@ -79,7 +80,7 @@ func (p *painter) Init() {
 	p.blurSnap.texValid = false   // reset on context recreation; old texture IDs are no longer valid
 	p.blurKernel.texValid = false // kernel texture must also be re-created
 	if compiled == nil {
-		compiled = p.compilePrograms()
+		compiled = &programs{}
 	}
 
 	p.programs = compiled
@@ -90,6 +91,10 @@ type mobileContext struct {
 }
 
 var _ context = (*mobileContext)(nil)
+
+func (c *mobileContext) allocateCompactGlyphAtlas(size int) uint32 {
+	return allocateAlphaAtlas(c, size)
+}
 
 func (c *mobileContext) ActiveTexture(textureUnit uint32) {
 	c.glContext.ActiveTexture(gl.Enum(textureUnit))
@@ -159,6 +164,10 @@ func (c *mobileContext) DeleteBuffer(buffer Buffer) {
 
 func (c *mobileContext) DeleteProgram(program Program) {
 	c.glContext.DeleteProgram(gl.Program(program))
+}
+
+func (c *mobileContext) DeleteShader(shader Shader) {
+	c.glContext.DeleteShader(gl.Shader(shader))
 }
 
 func (c *mobileContext) DeleteTexture(texture Texture) {

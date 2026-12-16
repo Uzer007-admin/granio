@@ -255,21 +255,40 @@ type visualTestApp struct {
 
 func (a visualTestApp) Settings() granio.Settings { return a.settings }
 
-type visualTestDarkSettings struct{ granio.Settings }
+type visualTestSettings struct {
+	granio.Settings
+	variant granio.ThemeVariant
+}
 
-func (visualTestDarkSettings) ThemeVariant() granio.ThemeVariant { return theme.VariantDark }
+func (s visualTestSettings) ThemeVariant() granio.ThemeVariant { return s.variant }
 
 func setVisualTestTheme(t *testing.T) {
 	t.Helper()
-	if os.Getenv("FYNE_THEME") != "dark" {
+	var variant granio.ThemeVariant
+	switch os.Getenv("FYNE_THEME") {
+	case "dark":
+		variant = theme.VariantDark
+	case "light":
+		variant = theme.VariantLight
+	default:
 		return
 	}
 	var original granio.App
 	runOnMain(func() {
 		original = granio.CurrentApp()
-		granio.SetCurrentApp(visualTestApp{original, visualTestDarkSettings{original.Settings()}})
+		granio.SetCurrentApp(visualTestApp{original, visualTestSettings{original.Settings(), variant}})
 	})
 	t.Cleanup(func() { runOnMain(func() { granio.SetCurrentApp(original) }) })
+}
+
+// Disable the show animation on both owned windows. DWM can show the
+// source's final pixels directly while Acrylic still samples the desktop
+// behind its animated surface. Never change the system animation policy.
+func disableVisualTestTransition(hwnd uintptr) error {
+	const transitionsForcedDisabled = 3
+	disabled := int32(1)
+	result, _, _ := visualDWM.NewProc("DwmSetWindowAttribute").Call(hwnd, transitionsForcedDisabled, uintptr(unsafe.Pointer(&disabled)), 4)
+	return graphicsResult("test disable window transition", result)
 }
 
 // Checks optical DWM output with two owned Fyne windows. In particular an
@@ -282,7 +301,11 @@ func TestNativeWindowVisualsDWMComposition(t *testing.T) {
 	bg := createWindowWithResizeCallback("Fyne owned DWM test background")
 	defer bg.Close()
 	var bgContent *canvas.Rectangle
+	var sourceErr error
 	runOnMain(func() {
+		if sourceErr = disableVisualTestTransition(uintptr(unsafe.Pointer(bg.viewport.GetWin32Window()))); sourceErr != nil {
+			return
+		}
 		bgContent = canvas.NewRectangle(red)
 		bg.window.SetPadded(false)
 		bg.window.SetContent(bgContent)
@@ -291,6 +314,7 @@ func TestNativeWindowVisualsDWMComposition(t *testing.T) {
 		bg.viewport.SetPos(220, 200)
 		bg.viewport.SetAttrib(glfw.Floating, glfw.True)
 	})
+	require.NoError(t, sourceErr)
 	// Let the opaque source reach the desktop before covering it. Present and
 	// HWND visibility can complete while DWM is still displaying an old frame.
 	// Transparent captures below additionally verify the immediate underlay.
@@ -319,13 +343,8 @@ func TestNativeWindowVisualsDWMComposition(t *testing.T) {
 		w.viewport.SetAttrib(glfw.Floating, glfw.True)
 		initialHWND = uintptr(unsafe.Pointer(w.viewport.GetWin32Window()))
 		initialStyle, _, _ = visualUser32.NewProc("GetWindowLongPtrW").Call(initialHWND, ^uintptr(15))
-		// Иначе первый снимок попадает в системную анимацию Show: DWM
-		// масштабирует и смешивает всё окно поверх фона. Отключаем переход
-		// только для fixture, не меняя системные настройки или рабочий драйвер.
-		disabled := int32(1)
-		result, _, _ := visualDWM.NewProc("DwmSetWindowAttribute").Call(initialHWND, 3, uintptr(unsafe.Pointer(&disabled)), 4)
-		if int32(result) < 0 {
-			err = graphicsResult("test disable window transition", result)
+		if err = disableVisualTestTransition(initialHWND); err != nil {
+			return
 		}
 		w.RunWithContext(func() { hidden = w.canvas.Painter().Capture(w.canvas) })
 	})

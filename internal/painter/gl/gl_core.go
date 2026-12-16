@@ -73,6 +73,7 @@ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
 const glyphAtlasSupported = true
 
 func (p *painter) Init() {
+	p.resetAtlas()
 	p.bindings.reset()
 	p.ctx = nil
 	p.capture = nil
@@ -82,12 +83,13 @@ func (p *painter) Init() {
 		return
 	}
 	p.ctx = &coreContext{procs: procs}
+	p.prepareInstances(gl.GoStr(procs.GetString(gl.VERSION)))
 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
 
 	procs.Disable(gl.DEPTH_TEST)
 	procs.Enable(gl.BLEND)
 	p.logError()
-	p.programs = p.compilePrograms()
+	p.programs = &programs{}
 }
 
 type coreContext struct {
@@ -186,6 +188,10 @@ func (c *coreContext) DeleteProgram(program Program) {
 	c.procs.DeleteProgram(uint32(program))
 }
 
+func (c *coreContext) DeleteShader(shader Shader) {
+	c.procs.DeleteShader(uint32(shader))
+}
+
 func (c *coreContext) DeleteTexture(texture Texture) {
 	tex := uint32(texture)
 	c.procs.DeleteTextures(1, &tex)
@@ -234,6 +240,9 @@ func (c *coreContext) GetProgrami(program Program, param uint32) int {
 func (c *coreContext) GetProgramInfoLog(program Program) string {
 	var logLength int32
 	c.procs.GetProgramiv(uint32(program), gl.INFO_LOG_LENGTH, &logLength)
+	if logLength <= 1 {
+		return ""
+	}
 	info := strings.Repeat("\x00", int(logLength+1))
 	c.procs.GetProgramInfoLog(uint32(program), logLength, nil, gl.Str(info))
 	return info
@@ -248,6 +257,9 @@ func (c *coreContext) GetShaderi(shader Shader, param uint32) int {
 func (c *coreContext) GetShaderInfoLog(shader Shader) string {
 	var logLength int32
 	c.procs.GetShaderiv(uint32(shader), gl.INFO_LOG_LENGTH, &logLength)
+	if logLength <= 1 {
+		return ""
+	}
 	info := strings.Repeat("\x00", int(logLength+1))
 	c.procs.GetShaderInfoLog(uint32(shader), logLength, nil, gl.Str(info))
 	return info
@@ -300,11 +312,11 @@ func (c *coreContext) ShaderSource(shader Shader, source string) {
 	}
 }
 
-func (c *coreContext) allocateCompactGlyphAtlas(size int) bool {
+func (c *coreContext) allocateCompactGlyphAtlas(size int) uint32 {
 	procs := c.procs
 	api, major, minor, err := capabilities.ParseVersion(gl.GoStr(procs.GetString(gl.VERSION)))
 	if err != nil || api != capabilities.OpenGL || major < 3 || major == 3 && minor < 3 {
-		return false
+		return 0
 	}
 	const (
 		red           = 0x1903 // GL_RED
@@ -321,15 +333,15 @@ func (c *coreContext) allocateCompactGlyphAtlas(size int) bool {
 	procs.TexParameteri(gl.TEXTURE_2D, swizzleAlpha, red)
 	if procs.GetError() != 0 {
 		procs.TexParameteri(gl.TEXTURE_2D, swizzleAlpha, identityAlpha)
-		return false
+		return 0
 	}
-	return true
+	return red
 }
 
 func (c *coreContext) TexImage2D(target uint32, level, width, height int, colorFormat, typ uint32, data []uint8) {
 	var ptr unsafe.Pointer
 	if len(data) > 0 {
-		ptr = gl.Ptr(data)
+		ptr = unsafe.Pointer(unsafe.SliceData(data))
 	}
 	c.procs.TexImage2D(
 		target,
@@ -354,7 +366,7 @@ func (c *coreContext) TexSubImage2D(target uint32, level, x, y, width, height in
 		int32(height), //gosec:disable G115 -- we are definitely fine with limiting the value range here
 		colorFormat,
 		typ,
-		gl.Ptr(data),
+		unsafe.Pointer(unsafe.SliceData(data)),
 	)
 }
 

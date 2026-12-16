@@ -123,7 +123,11 @@ func (l *Label) Refresh() {
 		return
 	}
 	l.syncSegments()
-	l.provider.Refresh()
+	// The standard labelRenderer refreshes the provider itself. An extended
+	// label can have a custom renderer which does not.
+	if l.super() != l {
+		l.provider.Refresh()
+	}
 	l.BaseWidget.Refresh()
 }
 

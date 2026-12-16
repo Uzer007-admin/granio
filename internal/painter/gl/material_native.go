@@ -156,7 +156,10 @@ func (n *nativeMaterialPipeline) Draw(p *painter, m *canvas.Material, pos granio
 		}
 		n.slot++
 	}
+	p.FlushGlyphs()
 	if n.source.Width < w || n.source.Height < h {
+		// Target creation and snapshot copies bind textures outside the painter.
+		p.bindings.resetTextures()
 		width, height := max(w, n.source.Width), max(h, n.source.Height)
 		bytes = uint64(width) * uint64(height) * 4
 		oldBytes := uint64(n.source.Width) * uint64(n.source.Height) * 4
@@ -213,7 +216,6 @@ func (n *nativeMaterialPipeline) Draw(p *painter, m *canvas.Material, pos granio
 		n.valid[slot] = false
 	}
 	key.Surface ^= n.ownerSerial[slot]
-	p.FlushGlyphs()
 	region := [4]int{x, y, w, h}
 	if !n.valid[slot] || n.keys[slot] != key || n.quality[slot] != quality || n.regions[slot] != region {
 		snapshot := materialSnapshotKey{m, region, key.Surface, key.Content, p.pixScale}
@@ -221,6 +223,7 @@ func (n *nativeMaterialPipeline) Draw(p *painter, m *canvas.Material, pos granio
 			capture := n.source
 			capture.Width, capture.Height = w, h
 			n.snapshot = materialSnapshotKey{}
+			p.bindings.resetTextures()
 			if err := n.device.CopySnapshot(capture, x, p.fbHeight-y-h); err != nil {
 				return false
 			}
@@ -267,8 +270,7 @@ func (n *nativeMaterialPipeline) Draw(p *painter, m *canvas.Material, pos granio
 		p.blendFunc(one, oneMinusSrcAlpha)
 	}
 	p.SetUniform1f(mask, "pass", 1)
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, Texture(result.Target.Texture))
+	p.bindTexture(texture0, Texture(result.Target.Texture))
 	p.ctx.DrawArrays(triangleStrip, 0, 4)
 	if n.software {
 		m.SetEffect(canvas.MaterialSoftwareBlur)

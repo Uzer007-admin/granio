@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"unsafe"
 
 	"github.com/go-text/render"
 	"github.com/go-text/typesetting/di"
@@ -45,7 +47,12 @@ var (
 	loaded       bool
 )
 
-var shaper = &shaping.HarfbuzzShaper{}
+var shaper shaping.HarfbuzzShaper
+var fontGeneration atomic.Uint64
+
+// FontGeneration changes when previously issued FontCacheItems become stale.
+// Painters check it once per frame, outside the glyph and text loops.
+func FontGeneration() uint64 { return fontGeneration.Load() }
 
 func loadMap() {
 	loaded = true
@@ -106,15 +113,10 @@ func lookupFaces(t, fallback granio.Resource, additional []granio.Resource, fami
 		aspect.Weight = font.WeightBold
 	}
 
-	for _, added := range additional {
-		faces.addFace(loadMeasureFont(added))
-	}
-
-	local := lookupLangFont(family, aspect)
-	if local != nil {
-		faces.addFace(local)
-	}
-
+	// Most labels need only the theme face. Keep the same fallback order
+	// without parsing extra fonts or indexing the system fonts at startup.
+	faces.pending = additional
+	faces.locale = &aspect
 	return faces
 }
 
@@ -147,8 +149,7 @@ func CachedFontFace(style granio.TextStyle, source granio.Resource, o granio.Can
 		th := theme.CurrentForWidget(o)
 		font1 := th.Font(style)
 
-		// Skip any nil fallback fonts — they can be nil when built with
-		// -tags no_emoji, and the lookupFaces loop expects non-nil entries.
+		// The emoji resource is absent in builds with -tags no_emoji.
 		var fallbacks []granio.Resource
 		if emoji := theme.DefaultEmojiFont(); emoji != nil { // TODO only one emoji - maybe others too
 			fallbacks = append(fallbacks, emoji)
@@ -195,6 +196,11 @@ func ClearFontCache() {
 
 	runBufferMut.Lock()
 	clear(shapeCache)
+	shapeBytes = 0
+	shaper = shaping.HarfbuzzShaper{}
+	shortSegmenter = shaping.Segmenter{}
+	lastLabel = labelSegment{}
+	fontGeneration.Add(1)
 	runBufferMut.Unlock()
 }
 
@@ -205,6 +211,12 @@ func DrawString(dst draw.Image, s string, c color.Color, f shaping.Fontmap, font
 
 // DrawStringOffset draws a string shifted left by the specified pixel offset.
 func DrawStringOffset(dst draw.Image, s string, c color.Color, f shaping.Fontmap, fontSize, scale float32, style granio.TextStyle, offset int) {
+	(*TextRasterizer)(nil).DrawString(dst, s, c, f, fontSize, scale, style, offset)
+}
+
+// DrawString reuses the window's outline scanner when available. A nil
+// receiver selects the standalone renderer.
+func (tr *TextRasterizer) DrawString(dst draw.Image, s string, c color.Color, f shaping.Fontmap, fontSize, scale float32, style granio.TextStyle, offset int) {
 	r := render.Renderer{
 		FontSize: fontSize,
 		PixScale: scale,
@@ -221,7 +233,9 @@ func DrawStringOffset(dst draw.Image, s string, c color.Color, f shaping.Fontmap
 			return
 		}
 
-		r.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
+		if tr == nil || !tr.drawRun(dst, run, c, fontSize, scale, int(x)-offset, yPix) {
+			r.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
+		}
 	})
 }
 
@@ -346,8 +360,14 @@ type shapedRun struct {
 // stops between them. Shaping depends on the font size alone, not the scale, so
 // measuring a string and drawing it share one.
 type shapedString struct {
-	space shaping.Output
+	space spaceMetrics
 	steps []shapeStep
+}
+
+// Only these three values from the space glyph participate in layout.
+// The glyph slice and the full shaping output need not live in each label.
+type spaceMetrics struct {
+	advance, height, ascent fixed.Int26_6
 }
 
 // shapeStep is one shaped run, or a tab stop when tab is set.
@@ -362,18 +382,33 @@ type shapeKey struct {
 	size  fixed.Int26_6
 }
 
-// shapeCacheMax caps the shaped string cache. A string is needed only until it
-// has been measured and drawn, and labels that churn make new ones without end,
-// so past the cap the cache is emptied and refills from the strings in use.
-// 4096 strings of a dozen glyphs is about 4MB.
-const shapeCacheMax = 4096
+// Long search results can fill the byte budget well before the entry limit.
+// Count retained slice capacities, including tab runs.
+const (
+	shapeCacheMax = 4096
+	shapeBudget   = 4 << 20
+)
+
+func (s *shapedString) retainedBytes(text string) int64 {
+	var glyphs int64
+	for i := range s.steps {
+		glyphs += int64(cap(s.steps[i].out.Glyphs))
+	}
+	return int64(len(text)) + int64(unsafe.Sizeof(shapeKey{})+unsafe.Sizeof(*s)+unsafe.Sizeof(s)) +
+		int64(cap(s.steps))*int64(unsafe.Sizeof(shapeStep{})) + glyphs*int64(unsafe.Sizeof(shaping.Glyph{}))
+}
 
 var (
 	runBuffer []shapedRun
 	// shapeCache holds strings shaped for measuring until they are drawn, and
 	// the other way round.
 	shapeCache = make(map[shapeKey]*shapedString)
-	// runBufferMut guards runBuffer, shapeCache and the shared shaper.
+	shapeBytes int64
+	// Reuse segmentation buffers only for short labels. A large document
+	// must not determine how much memory the next frame retains.
+	shortSegmenter shaping.Segmenter
+	lastLabel      labelSegment
+	// runBufferMut guards layout scratch, metrics, shapeCache and shaper.
 	runBufferMut async.Mutex
 )
 
@@ -393,7 +428,7 @@ func walkString(faces shaping.Fontmap, s string, textSize fixed.Int26_6, style g
 	x := float32(0)
 	spacew := scale * fontTabSpaceSize
 	if style.Monospace {
-		spacew = scale * fixed266ToFloat32(shaped.space.Advance)
+		spacew = scale * fixed266ToFloat32(shaped.space.advance)
 	}
 
 	maxAscent := fixed.Int26_6(0)
@@ -419,8 +454,52 @@ func walkString(faces shaping.Fontmap, s string, textSize fixed.Int26_6, style g
 	runBuffer = runBuffer[:0]
 
 	*advance = x
-	return granio.NewSize(*advance, fixed266ToFloat32(shaped.space.LineBounds.LineThickness())),
-		fixed266ToFloat32(shaped.space.LineBounds.Ascent)
+	return granio.NewSize(*advance, fixed266ToFloat32(shaped.space.height)),
+		fixed266ToFloat32(shaped.space.ascent)
+}
+
+// Keep only the segmentation of the last short, single-face label.
+// ASCII digits share script and bidi properties. Even on a hit the shaper
+// sees the entire new string, including kerning and contextual substitutions.
+// Protected by runBufferMut, like shortSegmenter.
+type labelSegment struct {
+	faces *dynamicFontMap
+	run   [1]shaping.Input
+}
+
+func (l *labelSegment) matches(in shaping.Input, faces *dynamicFontMap) bool {
+	last := &l.run[0]
+	if l.faces != faces || last.Size != in.Size || len(last.Text) != len(in.Text) {
+		return false
+	}
+	for i, r := range in.Text {
+		prev := last.Text[i]
+		if r == prev {
+			continue
+		}
+		if prev < '0' || prev > '9' || r < '0' || r > '9' {
+			return false
+		}
+		if _, ok := last.Face.NominalGlyph(r); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func labelRuns(in shaping.Input, faces *dynamicFontMap) []shaping.Input {
+	if lastLabel.matches(in, faces) {
+		lastLabel.run[0].Text = in.Text
+		return lastLabel.run[:]
+	}
+	runs := splitEmojiSequences(in, faces, &shortSegmenter)
+	if len(runs) == 1 && runs[0].RunStart == 0 && runs[0].RunEnd == len(in.Text) &&
+		runs[0].Direction == di.DirectionLTR && runs[0].Face == faces.faces[0] &&
+		!slices.Contains(in.Text, emojiVariationSelector) && !slices.Contains(in.Text, keycapMark) {
+		lastLabel.faces = faces
+		lastLabel.run[0] = runs[0]
+	}
+	return runs
 }
 
 // shapeString returns s shaped in faces at textSize, from the cache when it has
@@ -436,26 +515,42 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
 	}
 
 	in := shaping.Input{
-		Text:      []rune{' '},
-		RunStart:  0,
 		RunEnd:    1,
 		Direction: di.DirectionLTR,
 		Face:      faces.ResolveFace(' '),
 		Size:      textSize,
 	}
-	shaped := &shapedString{space: shaper.Shape(in)}
+	shaped := &shapedString{}
+	f := key.faces
+	if f != nil && f.spaceFace != nil && f.spaceFace == in.Face && f.spaceSize == textSize {
+		shaped.space = f.space
+	} else {
+		in.Text = []rune{' '}
+		out := shaper.Shape(in)
+		shaped.space = spaceMetrics{out.Advance, out.LineBounds.LineThickness(), out.LineBounds.Ascent}
+		if f != nil {
+			f.spaceFace, f.spaceSize, f.space = in.Face, textSize, shaped.space
+		}
+	}
 
 	runes := []rune(s)
 	in.Text = runes
 	in.RunStart = 0
 	in.RunEnd = len(runes)
-	segmenter := &shaping.Segmenter{}
-	for _, in := range splitEmojiSequences(in, faces, segmenter) {
+	var runs []shaping.Input
+	if len(runes) <= 256 && f != nil {
+		runs = labelRuns(in, f)
+	} else {
+		runs = splitEmojiSequences(in, faces, &shaping.Segmenter{})
+	}
+	for _, in := range runs {
 		inEnd := in.RunEnd
 
 		pending := false
-		for i, r := range in.Text[in.RunStart:in.RunEnd] {
-			if r == '\t' {
+		// Segment offsets are absolute, including after a script or
+		// fallback font change. A tab splits just the current segment.
+		for i := in.RunStart; i < inEnd; i++ {
+			if in.Text[i] == '\t' {
 				if pending {
 					in.RunEnd = i
 					shaped.steps = append(shaped.steps, shapeStep{out: shaper.Shape(in)})
@@ -474,10 +569,16 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
 	}
 
 	if key.faces != nil {
-		if len(shapeCache) >= shapeCacheMax {
+		cost := shaped.retainedBytes(s)
+		if cost > shapeBudget/4 {
+			return shaped // a single long line must not evict the entire UI
+		}
+		if len(shapeCache) >= shapeCacheMax || shapeBytes+cost > shapeBudget {
 			clear(shapeCache)
+			shapeBytes = 0
 		}
 		shapeCache[key] = shaped
+		shapeBytes += cost
 	}
 	return shaped
 }
@@ -645,8 +746,14 @@ type noopLogger struct{}
 func (noopLogger) Printf(string, ...any) {}
 
 type dynamicFontMap struct {
-	faces  []*font.Face
-	family string
+	faces   []*font.Face
+	family  string
+	pending []granio.Resource
+	locale  *font.Aspect
+
+	spaceFace *font.Face
+	spaceSize fixed.Int26_6
+	space     spaceMetrics
 }
 
 func (d *dynamicFontMap) ResolveFace(r rune) *font.Face {
@@ -656,15 +763,41 @@ func (d *dynamicFontMap) ResolveFace(r rune) *font.Face {
 		}
 	}
 
+	for len(d.pending) > 0 {
+		resource := d.pending[0]
+		d.pending = d.pending[1:]
+		if f := d.tryFallback(loadMeasureFont(resource), r); f != nil {
+			return f
+		}
+	}
+	if d.locale != nil {
+		local := lookupLangFont(d.family, *d.locale)
+		d.locale = nil
+		if f := d.tryFallback(local, r); f != nil {
+			return f
+		}
+	}
+
 	toAdd := lookupRuneFont(r, d.family, font.Aspect{})
 	if toAdd != nil {
-		d.addFace(toAdd)
+		// fontscan can return the same last-resort face even for a missing
+		// glyph. Repeated misses must not grow the list on every lookup.
+		if !slices.Contains(d.faces, toAdd) {
+			d.faces = append(d.faces, toAdd)
+		}
 		return toAdd
 	}
 
 	return d.faces[0]
 }
 
-func (d *dynamicFontMap) addFace(f *font.Face) {
+func (d *dynamicFontMap) tryFallback(f *font.Face, r rune) *font.Face {
+	if f == nil {
+		return nil
+	}
 	d.faces = append(d.faces, f)
+	if _, ok := f.NominalGlyph(r); ok {
+		return f
+	}
+	return nil
 }

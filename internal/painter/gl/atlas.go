@@ -20,6 +20,12 @@ import (
 // coordinate, and a straight-alpha colour.
 const glyphVertexFloats = 2 + 2 + 4
 
+const (
+	unitQuadFloats = 4 * 2
+	instanceFloats = 4 + 4 + 4 // clip bounds, texture bounds, straight RGBA
+	maxQueuedQuads = 2048
+)
+
 // lineVertexFloats is one batched line vertex: position and normal in clip
 // space, a straight-alpha colour, and the half width and feather the line
 // shader fades the edge over, which start at lineStyleOffset. Lines are queued
@@ -29,16 +35,14 @@ const (
 	lineVertexFloats = lineStyleOffset + 2
 )
 
-// useProgram switches to the program of an object that draws on its own. Every
-// such draw comes through here first, which is what keeps the batch in order:
-// quads queued before the object reach the framebuffer before it does.
+// useProgram preserves submission order for a draw of unknown coverage.
 func (p *painter) useProgram(prog Program) {
 	p.FlushGlyphs()
 	p.bindProgram(prog)
 }
 
 // FlushGlyphs draws the queued batch, quads or lines, in one draw call. It has
-// to run before any other draw, before the scissor rectangle changes, before
+// to run before an overlapping draw, before the scissor rectangle changes, before
 // atlas space is reused and at the end of the frame; each of those would
 // otherwise reorder, mis-clip or mis-sample the queue. Queuing either kind
 // flushes the other first, so at most one of them holds anything.
@@ -48,26 +52,42 @@ func (p *painter) FlushGlyphs() {
 }
 
 func (p *painter) flushQuads() {
-	vertices := len(p.glyphPending) / glyphVertexFloats
-	if vertices == 0 {
+	if len(p.glyphPending) == 0 {
 		return
 	}
 
-	prog := p.programs.glyph
+	prog := p.builtin(builtinGlyph)
 	p.bindProgram(prog.ref)
 	p.bindArrayBuffer(prog.buff)
-	p.ctx.BufferData(arrayBuffer, p.glyphPending, staticDraw)
-	p.UpdateVertexArray(prog, attrVertex, 2, glyphVertexFloats, 0)
-	p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 2, glyphVertexFloats, 2)
-	p.UpdateVertexArray(prog, attrVertexColor, 4, glyphVertexFloats, 4)
+	if p.glyphUploaded < len(p.glyphPending) {
+		p.ctx.BufferData(arrayBuffer, p.glyphPending, staticDraw)
+		p.glyphUploaded = len(p.glyphPending)
+	}
 	p.blendFunc(srcAlpha, oneMinusSrcAlpha)
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, p.atlasTex)
-	p.ctx.DrawArrays(triangles, 0, vertices)
+	p.bindTexture(texture0, p.atlasTex)
+	var quads int
+	if p.drawInstances != nil {
+		quads = (len(p.glyphPending) - unitQuadFloats) / instanceFloats
+		p.UpdateVertexArray(prog, attrVertex, 2, 2, 0)
+		p.UpdateVertexArray(prog, "vertRect", 4, instanceFloats, unitQuadFloats)
+		p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 4, instanceFloats, unitQuadFloats+4)
+		p.UpdateVertexArray(prog, attrVertexColor, 4, instanceFloats, unitQuadFloats+8)
+		p.drawInstances(quads)
+		if glDebug {
+			p.stats.draws++
+		}
+	} else {
+		vertices := len(p.glyphPending) / glyphVertexFloats
+		quads = vertices / 6
+		p.UpdateVertexArray(prog, attrVertex, 2, glyphVertexFloats, 0)
+		p.UpdateVertexArray(prog, attrVertexTextureCoordinates, 2, glyphVertexFloats, 2)
+		p.UpdateVertexArray(prog, attrVertexColor, 4, glyphVertexFloats, 4)
+		p.ctx.DrawArrays(triangles, 0, vertices)
+	}
 	p.logError()
 
 	if glDebug {
-		p.countBatch(vertices / 6)
+		p.countBatch(quads)
 	}
 	p.glyphPending = p.glyphPending[:0]
 }
@@ -78,7 +98,7 @@ func (p *painter) flushLines() {
 		return
 	}
 
-	prog := p.programs.line
+	prog := p.builtin(builtinLine)
 	p.bindProgram(prog.ref)
 	p.bindArrayBuffer(prog.buff)
 	p.ctx.BufferData(arrayBuffer, p.linePending, staticDraw)
@@ -96,19 +116,67 @@ func (p *painter) flushLines() {
 	p.linePending = p.linePending[:0]
 }
 
-// UploadGlyph copies a bitmap from the shared atlas into the texture. The atlas
-// allocates each one fresh, so its rows are tightly packed as GL expects.
+// UploadGlyph consumes tightly packed pixels before the atlas reuses them.
 func (p *painter) UploadGlyph(img *image.RGBA, x, y int) {
-	p.ctx.ActiveTexture(texture0)
-	p.ctx.BindTexture(texture2D, p.atlasTex)
-	p.ctx.TexSubImage2D(texture2D, 0, x, y, img.Rect.Dx(), img.Rect.Dy(), colorFormatRGBA, unsignedByte, img.Pix)
+	p.bindTexture(texture0, p.atlasTex)
+	data := img.Pix
+	if p.atlasFormat != colorFormatRGBA {
+		if p.atlasAlignment == 0 {
+			p.atlasAlignment = p.ctx.GetInteger(0x0cf5) // GL_UNPACK_ALIGNMENT
+		}
+		data = glyphCoverage(p.atlasMask, img, p.atlasAlignment)
+		if cap(data) <= 64<<10 {
+			p.atlasMask = data
+		}
+	}
+	p.ctx.TexSubImage2D(texture2D, 0, x, y, img.Rect.Dx(), img.Rect.Dy(), p.atlasFormat, unsignedByte, data)
 	p.logError()
+}
+
+// Pack a single channel without changing the caller's pixel-store state.
+// Glyphs are white premultiplied images, hence alpha and red are identical.
+func glyphCoverage(buf []byte, src *image.RGBA, alignment int) []byte {
+	if alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8 {
+		alignment = 4
+	}
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	stride := (w + alignment - 1) &^ (alignment - 1)
+	if cap(buf) < stride*h {
+		buf = make([]byte, stride*h)
+	}
+	buf = buf[:stride*h]
+	for y := 0; y < h; y++ {
+		in := src.Pix[y*src.Stride:][:w*4]
+		out := buf[y*stride:][:w]
+		for x := range out {
+			out[x] = in[4*x+3]
+		}
+	}
+	return buf
+}
+
+func (p *painter) resetAtlas() {
+	p.glyphUploaded = 0
+	p.initInstances, p.drawInstances = nil, nil
+	p.atlas = paint.GlyphAtlas{}
+	p.atlasTexValid = false
+	p.atlasAlignment = 0
+	p.glyphPending = p.glyphPending[:0]
+}
+
+func allocateAlphaAtlas(c context, size int) uint32 {
+	const alpha = 0x1906 // GL_ALPHA is a filterable coverage texture in GLES 2.
+	c.TexImage2D(texture2D, 0, size, size, alpha, unsignedByte, make([]byte, size*size))
+	if c.GetError() != 0 {
+		return 0
+	}
+	return alpha
 }
 
 // ResizeAtlas swaps the atlas texture for an empty one of the new size.
 func (p *painter) ResizeAtlas(int) {
 	if p.atlasTexValid {
-		p.ctx.DeleteTexture(p.atlasTex)
+		p.deleteTexture(p.atlasTex)
 		p.atlasTexValid = false
 	}
 	p.ensureAtlas()
@@ -119,13 +187,21 @@ func (p *painter) ensureAtlas() {
 	if p.atlasTexValid {
 		return
 	}
+	if p.initInstances != nil {
+		p.initInstances()
+		p.initInstances = nil
+	}
 	size := p.atlas.Size()
 	p.atlasTex = p.newTexture(canvas.ImageScaleSmooth)
 	// Cleared rather than left undefined: nothing samples outside the glyphs,
 	// but a driver that hands back stale memory would make any bug in that
 	// promise show up as garbage instead of nothing.
-	compact, ok := p.ctx.(interface{ allocateCompactGlyphAtlas(int) bool })
-	if !ok || !compact.allocateCompactGlyphAtlas(size) {
+	p.atlasFormat = 0
+	if compact, ok := p.ctx.(interface{ allocateCompactGlyphAtlas(int) uint32 }); ok {
+		p.atlasFormat = compact.allocateCompactGlyphAtlas(size)
+	}
+	if p.atlasFormat == 0 {
+		p.atlasFormat = colorFormatRGBA
 		p.ctx.TexImage2D(texture2D, 0, size, size, colorFormatRGBA, unsignedByte, make([]uint8, size*size*4))
 	}
 	p.logError()
@@ -138,16 +214,7 @@ func (p *painter) drawTextFromAtlas(text *canvas.Text, pos granio.Position, fram
 	if !glyphAtlasSupported {
 		return false
 	}
-	p.ensureAtlas()
-	clipPos, clipSize := granio.Position{}, frame
-	if clip != nil {
-		clipPos, clipSize = clip.Rect()
-	}
-	minX := max(clipPos.X, 0) * p.pixScale
-	maxX := min(clipPos.X+clipSize.Width, frame.Width) * p.pixScale
-	var ok bool
-	p.quadScratch, ok = p.atlas.TextQuads(p.quadScratch[:0], text, pos, p.pixScale, minX, maxX, p)
-	if !ok {
+	if !p.textQuads(text, pos, frame, clip) {
 		return false
 	}
 
@@ -161,6 +228,19 @@ func (p *painter) drawTextFromAtlas(text *canvas.Text, pos granio.Position, fram
 		p.pushQuad(q, [4]float32{r, g, b, a}, fw, fh)
 	}
 	return true
+}
+
+func (p *painter) textQuads(text *canvas.Text, pos granio.Position, frame granio.Size, clip *internal.ClipItem) bool {
+	p.ensureAtlas()
+	clipPos, clipSize := granio.Position{}, frame
+	if clip != nil {
+		clipPos, clipSize = clip.Rect()
+	}
+	minX := max(clipPos.X, 0) * p.pixScale
+	maxX := min(clipPos.X+clipSize.Width, frame.Width) * p.pixScale
+	var ok bool
+	p.quadScratch, ok = p.atlas.TextQuads(p.quadScratch[:0], text, pos, p.pixScale, minX, maxX, p)
+	return ok
 }
 
 // pushSolidRect queues a plain filled rectangle on the batch instead of drawing
@@ -195,15 +275,47 @@ func (p *painter) pushSolidRect(r *canvas.Rectangle, pos granio.Position, frame 
 	return true
 }
 
+// quadBounds covers every pending quad in clip space. Only a strictly
+// disjoint rectangle can draw early. Its vertices already include the
+// antialiasing and shadow margins from vecRectCoords.
+type quadBounds struct{ left, bottom, right, top float32 }
+
+func (b quadBounds) separate(rect [coordinatesSizeRectangle]float32) bool {
+	return max(rect[0], rect[2]) < b.left || min(rect[0], rect[2]) > b.right ||
+		max(rect[1], rect[5]) < b.bottom || min(rect[1], rect[5]) > b.top
+}
+
 // pushQuad queues q, given in destination pixels, in a straight-alpha colour.
-// It is two triangles of six vertices that each carry the colour: GL 2.1 and
-// ES 2 have no instancing, and the whole queue is still a single draw.
+// One unit quad is shared by the batch where instancing is available.
 func (p *painter) pushQuad(q paint.GlyphQuad, col [4]float32, fw, fh float32) {
 	p.flushLines() // lines queued before this quad belong under it
 	// Pixels to clip space: x doubles and shifts, y additionally flips.
 	x1, y1 := q.X1/fw*2-1, 1-q.Y1/fh*2
 	x2, y2 := q.X2/fw*2-1, 1-q.Y2/fh*2
 	r, g, b, a := col[0], col[1], col[2], col[3]
+	limit := 6 * glyphVertexFloats * maxQueuedQuads
+	if p.drawInstances != nil {
+		limit = unitQuadFloats + instanceFloats*maxQueuedQuads
+	}
+	if len(p.glyphPending) >= limit {
+		p.flushQuads()
+	}
+	box := quadBounds{min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)}
+	if len(p.glyphPending) != 0 {
+		old := p.glyphBounds
+		box = quadBounds{min(old.left, box.left), min(old.bottom, box.bottom), max(old.right, box.right), max(old.top, box.top)}
+	}
+	p.glyphBounds = box
+	if p.glyphUploaded != 0 && p.reuseQuad(q, col, x1, y1, x2, y2) {
+		return
+	}
+	if p.drawInstances != nil {
+		if len(p.glyphPending) == 0 {
+			p.glyphPending = append(p.glyphPending, 0, 0, 1, 0, 0, 1, 1, 1)
+		}
+		p.glyphPending = append(p.glyphPending, x1, y1, x2, y2, q.U1, q.V1, q.U2, q.V2, r, g, b, a)
+		return
+	}
 	p.glyphPending = append(p.glyphPending,
 		x1, y1, q.U1, q.V1, r, g, b, a,
 		x2, y1, q.U2, q.V1, r, g, b, a,
@@ -212,4 +324,33 @@ func (p *painter) pushQuad(q paint.GlyphQuad, col [4]float32, fw, fh float32) {
 		x2, y1, q.U2, q.V1, r, g, b, a,
 		x2, y2, q.U2, q.V2, r, g, b, a,
 	)
+}
+
+// The pending slice reuses the last upload. As long as its prefix
+// matches, the same vertices are already in the context's glyph VBO.
+// A shorter batch just draws fewer vertices. The first difference
+// invalidates the whole prefix, even if this frame is later abandoned.
+func (p *painter) reuseQuad(q paint.GlyphQuad, col [4]float32, x1, y1, x2, y2 float32) bool {
+	r, g, b, a := col[0], col[1], col[2], col[3]
+	n := len(p.glyphPending)
+	if p.drawInstances != nil {
+		n = max(n, unitQuadFloats)
+		if end := n + instanceFloats; end <= p.glyphUploaded &&
+			[instanceFloats]float32(p.glyphPending[n:end]) == [instanceFloats]float32{x1, y1, x2, y2, q.U1, q.V1, q.U2, q.V2, r, g, b, a} {
+			p.glyphPending = p.glyphPending[:end]
+			return true
+		}
+	} else if end := n + 6*glyphVertexFloats; end <= p.glyphUploaded {
+		// The first triangle contains every independent component.
+		v := p.glyphPending[n:end]
+		second, third := v[glyphVertexFloats:], v[2*glyphVertexFloats:]
+		if v[0] == x1 && v[1] == y1 && v[2] == q.U1 && v[3] == q.V1 &&
+			v[4] == r && v[5] == g && v[6] == b && v[7] == a &&
+			second[0] == x2 && second[2] == q.U2 && third[1] == y2 && third[3] == q.V2 {
+			p.glyphPending = p.glyphPending[:end]
+			return true
+		}
+	}
+	p.glyphUploaded = 0
+	return false
 }

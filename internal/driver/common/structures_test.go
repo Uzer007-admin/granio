@@ -33,6 +33,12 @@ func TestDeduplicatedObjectQueue(t *testing.T) {
 	drained = drained[:0]
 	assert.Equal(t, uint64(1), queue.drain(consume))
 	assert.Equal(t, []granio.CanvasObject{obj1}, drained)
+	queue.In(obj1)
+	queue.In(obj2)
+	assert.Equal(t, uint64(2), queue.drain(nil))
+	assert.Zero(t, queue.drain(consume))
+	queue.In(obj1)
+	assert.Equal(t, uint64(1), queue.drain(consume))
 }
 
 func TestOverlayStack(t *testing.T) {
