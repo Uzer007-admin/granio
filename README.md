@@ -34,8 +34,8 @@
 `libxkbcommon` и `wayland-protocols`.
 
 ```sh
-go get github.com/Uzer007-admin/granio/v3@v3.1.1
-go install github.com/Uzer007-admin/granio/v3/cmd/granio@v3.1.1
+go get github.com/Uzer007-admin/granio/v3@v3.1.2
+go install github.com/Uzer007-admin/granio/v3/cmd/granio@v3.1.2
 ```
 
 Галерею и подмодули можно собрать из репозитория.
