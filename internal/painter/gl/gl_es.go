@@ -1,12 +1,14 @@
-//go:build (gles || arm || arm64) && !android && !ios && !mobile && !darwin && !wasm && !test_web_driver
+//go:build (((gles || arm || arm64) && !darwin) || (darwin && granio_angle)) && !android && !ios && !mobile && !wasm && !test_web_driver
 
 package gl
 
 import (
+	"runtime"
 	"strings"
 	"unsafe"
 
 	gl "github.com/Uzer007-admin/gl/v2.0/gles2"
+	"github.com/Uzer007-admin/glfw/v3.5/glfw"
 
 	"github.com/Uzer007-admin/granio/v3"
 )
@@ -76,7 +78,15 @@ func (p *painter) Init() {
 	p.bindings.reset()
 	p.ctx = nil
 	p.capture = nil
-	procs, err := gl.Load()
+	// На macOS адреса GLES принадлежат текущему EGL-контексту ANGLE.
+	// Системная библиотека OpenGL здесь обслуживает другой API.
+	var procs *gl.Functions
+	var err error
+	if runtime.GOOS == "darwin" {
+		procs, err = gl.LoadWithProcAddrFunc(glfw.GetProcAddress)
+	} else {
+		procs, err = gl.Load()
+	}
 	if err != nil {
 		granio.LogError("failed to initialise OpenGL", err)
 		return

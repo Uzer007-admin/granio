@@ -58,6 +58,9 @@ func TestMacGraphics(t *testing.T) {
 		var frame image.Image
 		var ctx capabilities.Context
 		var id int
+		var device string
+		var drawable image.Point
+		var egl bool
 		var hw bool
 		var err error
 		runOnMain(func() {
@@ -66,21 +69,38 @@ func TestMacGraphics(t *testing.T) {
 				if err != nil {
 					return
 				}
-				hw, id, err = currentMacGL()
-				if err != nil {
-					return
+				egl = w.viewport.GetAttrib(glfw.ContextCreationAPI) == glfw.EGLContextAPI
+				if !egl {
+					hw, id, err = currentMacGL()
+					if err != nil {
+						return
+					}
 				}
 				w.canvas.FreeDirtyTextures()
 				w.paintFrame()
 				frame = w.canvas.Painter().(backBufferCapturer).CaptureBack(w.canvas)
 				w.presentFrame()
+				if egl {
+					device, drawable = currentMetalSurface(w.viewport.GetCocoaView())
+				}
 			})
 		})
 		require.NoError(t, err)
 		require.NotEmpty(t, ctx.Renderer)
-		t.Logf("GL_RENDERER=%q GL_VERSION=%q CGLRendererID=%#x CGLAccelerated=%t framebuffer=%v", ctx.Renderer, ctx.Version, id, hw, pixels)
+		require.Equal(t, useAngleMetal, egl)
+		if egl {
+			t.Logf("GL_RENDERER=%q GL_VERSION=%q CAMetalLayer=%q drawable=%v framebuffer=%v", ctx.Renderer, ctx.Version, device, drawable, pixels)
+			require.Equal(t, capabilities.OpenGLES, ctx.API)
+			require.Contains(t, ctx.Renderer, "ANGLE Metal Renderer")
+			require.NotEmpty(t, device)
+			require.Contains(t, ctx.Renderer, device)
+			require.Equal(t, pixels, drawable)
+			hw = true
+		} else {
+			t.Logf("GL_RENDERER=%q GL_VERSION=%q CGLRendererID=%#x CGLAccelerated=%t framebuffer=%v", ctx.Renderer, ctx.Version, id, hw, pixels)
+		}
 		if strings.Contains(strings.ToLower(ctx.Renderer), "software") {
-			require.False(t, hw, "CGL and GL_RENDERER disagree")
+			require.False(t, hw, "GL_RENDERER disagrees with the active surface")
 		}
 		if i > 0 {
 			require.Equal(t, accelerated, hw)
@@ -104,7 +124,11 @@ func TestMacGraphics(t *testing.T) {
 	if accelerated {
 		require.Equal(t, canvas.MaterialHardwareBlur, m.Effect())
 		require.Equal(t, color.NRGBA{G: 255, A: 255}, pixel)
-		t.Log("GRANIO_OPENGL=hardware")
+		if useAngleMetal {
+			t.Log("GRANIO_GLES=metal")
+		} else {
+			t.Log("GRANIO_OPENGL=hardware")
+		}
 	} else {
 		require.Equal(t, canvas.MaterialOpaque, m.Effect())
 		require.Equal(t, color.NRGBA{B: 255, A: 255}, pixel)

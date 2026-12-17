@@ -3,13 +3,48 @@
 package glfw
 
 /*
-#cgo LDFLAGS: -framework OpenGL
+#cgo CFLAGS: -x objective-c
+#cgo LDFLAGS: -framework OpenGL -framework Metal -framework QuartzCore
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/OpenGL.h>
+#import <AppKit/AppKit.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+
+// ANGLE использует слой самого NSView или добавляет в него CAMetalLayer.
+static const char *granioMetalSurface(void *view, int *width, int *height) {
+    CALayer *root = [(NSView *)view layer];
+    CAMetalLayer *metal = nil;
+    if ([root isKindOfClass:[CAMetalLayer class]]) {
+        metal = (CAMetalLayer *)root;
+    } else {
+        for (CALayer *layer in root.sublayers) {
+            if ([layer isKindOfClass:[CAMetalLayer class]]) {
+                metal = (CAMetalLayer *)layer;
+                break;
+            }
+        }
+    }
+    if (!metal.device)
+        return NULL;
+    *width = (int)metal.drawableSize.width;
+    *height = (int)metal.drawableSize.height;
+    return metal.device.name.UTF8String;
+}
 */
 import "C"
 
-import "fmt"
+import (
+	"fmt"
+	"image"
+	"unsafe"
+)
+
+func currentMetalSurface(view unsafe.Pointer) (string, image.Point) {
+	var width, height C.int
+	name := C.granioMetalSurface(view, &width, &height)
+	return C.GoString(name), image.Pt(int(width), int(height))
+}
 
 // Считываем атрибут текущего виртуального экрана окна, а не произвольного
 // устройства из списка адаптеров. Вызов допустим только внутри RunWithContext.

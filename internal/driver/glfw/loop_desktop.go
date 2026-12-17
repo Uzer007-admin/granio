@@ -138,6 +138,9 @@ const (
 )
 
 func (d *gLDriver) initGLFW() {
+	if useAngleMetal {
+		glfw.InitHint(glfw.AnglePlatformType, glfw.AnglePlatformTypeMetal)
+	}
 	switch forcePlatform() {
 	case platformX11:
 		glfw.InitHint(glfw.PlatformHint, int(glfw.PlatformX11))

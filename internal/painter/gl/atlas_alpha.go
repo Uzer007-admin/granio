@@ -1,4 +1,4 @@
-//go:build (android || ios || mobile || ((gles || arm || arm64) && !darwin)) && !wasm && !test_web_driver
+//go:build (android || ios || mobile || ((gles || arm || arm64) && !darwin) || (darwin && granio_angle)) && !wasm && !test_web_driver
 
 package gl
 
