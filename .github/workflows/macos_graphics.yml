@@ -75,6 +75,7 @@ jobs:
         env:
           GRANIO_RENDERER: opengl
           FYNE_TEST_MATERIAL: '1'
+          GOWORK: 'off'
         run: |
           set -euo pipefail
           # Библиотеки используются только этим тестом, без установки в систему.
@@ -84,12 +85,17 @@ jobs:
             https://github.com/kivy/angle-builder/releases/download/chromium-7151_rev1/angle-macos-arm64.tar.gz
           echo "fea89ee72ebb3426ef8fd5ec90db463f9b06beb74ea858a1091bcef5a2e99b73  $dir/angle.tar.gz" | shasum -a 256 -c -
           tar -xzf "$dir/angle.tar.gz" -C "$dir" ./libEGL.dylib ./libGLESv2.dylib ./LICENSE
+          # Собираем также обычную галерею без вспомогательного кода granio_gpu_test.
+          go build -mod=readonly -tags granio_angle,migrated_fynedo -o "$dir/granio_gallery" ./cmd/granio_gallery
+          test "$(lipo -archs "$dir/granio_gallery")" = arm64
           binary="$dir/granio-angle.test"
-          go test -c -race -ldflags=-linkmode=external -o "$binary" \
+          go test -c -race -mod=readonly -ldflags=-linkmode=external -o "$binary" \
             -tags migrated_fynedo,granio_gpu_test,granio_angle ./internal/driver/glfw
           test "$(lipo -archs "$binary")" = arm64
           cd internal/driver/glfw
-          tests=(TestNativeCaptureHiddenFirstFrameAndWorker TestMacGraphics TestNativeMaterialOptics TestNativeRasterRowUploads)
+          tests=(TestNativeCaptureHiddenFirstFrameAndWorker TestNativeCaptureAlphaAndClosedSurface
+                 TestNativeCaptureRestoresPackAndFramebufferState TestNestedNativeContexts
+                 TestMacGraphics TestNativeMaterialOptics TestNativeRasterRowUploads)
           pattern=$(IFS='|'; echo "${tests[*]}")
           log="$RUNNER_TEMP/granio-angle.log"
           DYLD_LIBRARY_PATH="$dir" "$binary" -test.count=1 -test.timeout=4m -test.v \

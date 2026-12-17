@@ -131,6 +131,32 @@ if rendering, ok := a.Driver().(driver.RenderingDriver); ok {
 `GRANIO_RENDERER_DEBUG=1` перед запуском цикла приложения. Имя рендера
 появится в журнале процесса.
 
+### macOS и Metal
+
+Обычная сборка использует системный OpenGL. На виртуальных Mac он может
+работать через `Apple Software Renderer`, даже если системе доступно устройство
+Metal. В этом случае для размытия действуют ограничения программного режима.
+
+В ветке `dev/granio` после v3.1.2 доступен вариант сборки `granio_angle`.
+Он использует OpenGL ES через EGL и [ANGLE](https://github.com/google/angle)
+с выводом в Metal. Для запуска нужны совместимые с архитектурой приложения
+`libEGL.dylib` и `libGLESv2.dylib` из одной сборки ANGLE с поддержкой Metal.
+Granio не устанавливает эти библиотеки автоматически.
+
+Для локальной проверки укажите в `ANGLE_DIR` абсолютный путь к каталогу
+с обеими библиотеками. Соберите и запустите галерею из корня репозитория.
+
+```sh
+go build -tags granio_angle,migrated_fynedo -o granio_gallery ./cmd/granio_gallery
+DYLD_LIBRARY_PATH="${ANGLE_DIR:?}" ./granio_gallery
+```
+
+[Проверка графики macOS ARM64](.github/workflows/macos_graphics.yml)
+содержит ссылку на проверенную сборку ANGLE и её SHA-256. В GitHub Actions
+параметр `require_gpu` требует аппаратной отрисовки в самом окне Granio.
+Для пути через Metal тест сверяет имя рендерера и устройство `CAMetalLayer`,
+проверяет пиксели и размеры буферов до и после изменения размера окна.
+
 ## Рабочая область в галерее
 
 ```powershell
