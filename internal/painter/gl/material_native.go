@@ -109,7 +109,7 @@ func softwareGLRenderer(renderer string) bool {
 	renderer = strings.ToLower(renderer)
 	return strings.Contains(renderer, "llvmpipe") || strings.Contains(renderer, "softpipe") ||
 		strings.Contains(renderer, "swiftshader") || strings.Contains(renderer, "gdi generic") ||
-		strings.Contains(renderer, "software rasterizer")
+		strings.Contains(renderer, "software rasterizer") || strings.Contains(renderer, "apple software renderer")
 }
 
 func (n *nativeMaterialPipeline) ResetFrame() {

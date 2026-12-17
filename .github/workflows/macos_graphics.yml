@@ -1,0 +1,72 @@
+name: Графика macOS ARM64
+run-name: Графика Granio · ${{ inputs.image }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Образ Apple Silicon
+        type: choice
+        options: [macos-26, macos-15, xcode-27]
+        default: macos-26
+        required: true
+      require_gpu:
+        description: Считать программную отрисовку ошибкой
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  graphics:
+    runs-on: ${{ inputs.image }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Проверить среду Apple Silicon
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = arm64
+          sw_vers
+          sysctl -n machdep.cpu.brand_string
+          system_profiler SPDisplaysDataType
+      - name: Проверить устройство Metal и прочитать пиксель
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun swift scripts/probe-macos-metal.swift | tee "$RUNNER_TEMP/metal.log"
+          grep '^METAL=' "$RUNNER_TEMP/metal.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-go@v7.0.0
+        with:
+          architecture: arm64
+          go-version-file: go.mod
+      - name: Проверить окно Granio и ускорение OpenGL
+        shell: bash
+        env:
+          GRANIO_RENDERER: opengl
+          REQUIRE_GPU: ${{ inputs.require_gpu }}
+        run: |
+          set -euo pipefail
+          python3 scripts/apply-patches.py
+          go version
+          test "$(go env GOOS)/$(go env GOARCH)/$(go env CGO_ENABLED)" = darwin/arm64/1
+          binary="$RUNNER_TEMP/granio-graphics.test"
+          log="$RUNNER_TEMP/granio-graphics.log"
+          go test -count=1 -race -v -timeout 4m -ldflags=-linkmode=external \
+            -tags migrated_fynedo,granio_gpu_test -o "$binary" \
+            -run '^(TestNativeCaptureHiddenFirstFrameAndWorker|TestMacGraphics)$' \
+            ./internal/driver/glfw | tee "$log"
+          test "$(lipo -archs "$binary")" = arm64
+          grep -q '^--- PASS: TestMacGraphics ' "$log"
+          grep -q '^--- PASS: TestNativeCaptureHiddenFirstFrameAndWorker ' "$log"
+          grep -E 'GL_RENDERER=|GRANIO_OPENGL=' "$log" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q 'GRANIO_OPENGL=software$' "$log"; then
+            echo '::warning::Окно Granio отрисовано программно. Ускорение OpenGL не подтверждено.'
+            test "$REQUIRE_GPU" != true
+          else
+            grep -q 'GRANIO_OPENGL=hardware$' "$log"
+          fi
